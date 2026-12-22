@@ -8,7 +8,7 @@
 
   const TICK_MS = 100;
   const SCREENS = ["menu", "create", "join", "busy", "lobby", "play", "end", "stopped"];
-  const MUSIC_SCENES = { menu: "lobby", create: "lobby", join: "lobby", lobby: "lobby", play: "game", end: "lobby" };
+  const MUSIC_SCENES = { menu: "lobby", create: "lobby", join: "lobby", busy: "lobby", lobby: "lobby", play: "game", end: "lobby", stopped: "lobby" };
   const MODE_ICON = { sync: "⚔️", buzz: "🔔" };
   const LOCAL_HOST = /^(localhost|.+\.localhost|127(\.\d+){3}|\[::1\])$/;
 
@@ -401,7 +401,7 @@
 
   async function goHome() {
     await leaveRoom();
-    location.href = "index.html";
+    location.href = "home.html";
   }
 
   $("back").addEventListener("click", (event) => {
