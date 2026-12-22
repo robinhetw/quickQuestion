@@ -39,82 +39,10 @@
   }
 
   // ---- 聲音 ----
-  // 公布答案不是在玩家點按的當下發生，手機瀏覽器會擋下 <audio>；
-  // Web Audio 只要點過一次畫面就能一直播。讀不到音檔（例如 file://）時退回 <audio>。
-
-  let soundOn = QQ.store.getSettings().sound;
-  QQ.ui.onSoundChange((on) => (soundOn = on));
+  // 公布答案不是在玩家點按的當下發生，所以音效都交給 ui.js 用已解鎖的 Web Audio 播（iPhone 才不會擋）。
   QQ.ui.loadSounds();
-
-  let audio = null;
-  const buffers = {};
-
-  async function loadBuffer(name, file) {
-    const response = await fetch(file);
-    buffers[name] = await audio.decodeAudioData(await response.arrayBuffer());
-  }
-
-  function unlockAudio() {
-    const AudioContext = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContext) return;
-    if (!audio) {
-      audio = new AudioContext();
-      if (location.protocol !== "file:") {
-        loadBuffer("correct", "correctsound.mp4").catch(() => {});
-        loadBuffer("wrong", "wrongsound.mp4").catch(() => {});
-        loadBuffer("card", "poka.mp3").catch(() => {});
-        Object.entries(QQ.ui.stingers).forEach(([name, file]) => loadBuffer(name, file).catch(() => {}));
-      }
-    }
-    if (audio.state !== "running") audio.resume().catch(() => {});
-  }
-  for (const type of ["click", "keydown"]) document.addEventListener(type, unlockAudio, true);
-
-  const canPlay = () => soundOn && !document.hidden && audio && audio.state === "running";
-
-  function play(name) {
-    if (!canPlay() || !buffers[name]) {
-      QQ.ui.play(name);
-      return;
-    }
-    QQ.ui.duckMusic();
-    const source = audio.createBufferSource();
-    source.buffer = buffers[name];
-    source.connect(audio.destination);
-    source.start(0, QQ.ui.soundStart[name] || 0); // 跳過音檔開頭的靜音
-  }
-
-  // 勝負音效：結算畫面不是點擊當下出現的，用已解鎖的 Web Audio 播才不會被 iPhone 擋下。
-  // 回傳 { stop }；還沒載好或不能播就回傳 null，交給 ui.js 改用 <audio>。
-  QQ.ui.setStingerPlayer((name, onDone) => {
-    if (!canPlay() || !buffers[name]) return null;
-    const source = audio.createBufferSource();
-    source.buffer = buffers[name];
-    source.connect(audio.destination);
-    source.onended = onDone;
-    source.start();
-    return {
-      stop() {
-        source.onended = null;
-        source.stop();
-      }
-    };
-  });
-
-  // 倒數的滴答聲
-  function tick() {
-    if (!canPlay()) return;
-    const now = audio.currentTime;
-    const tone = audio.createOscillator();
-    const volume = audio.createGain();
-    tone.type = "triangle";
-    tone.frequency.value = 1100;
-    volume.gain.setValueAtTime(0.25, now);
-    volume.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
-    tone.connect(volume).connect(audio.destination);
-    tone.start(now);
-    tone.stop(now + 0.08);
-  }
+  const play = QQ.ui.play;
+  const tick = QQ.ui.tick;
 
   // ---- 對戰中螢幕不要變暗。不支援或被拒絕都不影響遊戲。----
 

@@ -43,36 +43,115 @@
     toastTimer = setTimeout(() => node.classList.remove("show"), ms);
   }
 
-  /* 音效：設定無法儲存時，靜音仍在目前頁面有效 */
-  const sounds = {};
-  const soundListeners = [];
-  let soundOn = QQ.store.getSettings().sound;
+  /* 聲音：音效與背景音樂共用一個 Web Audio。
+     iPhone 同一時間只讓一個 <audio> 出聲，短音效若另開 <audio> 會把背景音樂停掉，
+     所以音效一律先解碼，再用 Web Audio 播；讀不到檔（file://）或還沒解鎖時才退回 <audio>。
+     手機瀏覽器要使用者點過畫面才肯出聲。觸控時「按下」不算點過，「放開」才算，所以各種點擊事件都試。 */
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  const useWebAudio = Boolean(AudioContextClass) && location.protocol !== "file:";
+  let context = null;
 
+  function audioContext() {
+    if (!context && useWebAudio) {
+      try {
+        context = new AudioContextClass();
+      } catch (e) {
+        context = null;
+      }
+    }
+    return context;
+  }
+  const running = () => Boolean(context) && context.state === "running";
+
+  /* 音效：設定無法儲存時，靜音仍在目前頁面有效 */
+  const SOUND_FILES = {
+    correct: "correctsound.mp4",
+    wrong: "wrongsound.mp4",
+    card: "poka.mp3", // 使用救援卡
+    win: "clapping_short.mp3", // 雙人勝利、個人破紀錄
+    lose: "badend1.mp3" // 雙人落敗
+  };
   // 音檔開頭的靜音（秒）。答錯音效前面空了約 0.5 秒、答對約 0.18 秒，
   // 不跳過的話答錯會明顯比答對晚響。換音檔時要重新量。
   const SOUND_START = { correct: 0.17, wrong: 0.49 };
+  const buffers = {}; // 解碼好的音效
+  const fallbacks = {}; // 退回用的 <audio>
+  const soundListeners = [];
+  let soundOn = QQ.store.getSettings().sound;
+  let loading = false;
 
+  // 先下載並解碼所有音效；還沒解鎖也能解碼
   function loadSounds() {
-    sounds.correct = new Audio("correctsound.mp4");
-    sounds.wrong = new Audio("wrongsound.mp4");
-    sounds.card = new Audio("poka.mp3"); // 使用救援卡
-    Object.values(sounds).forEach((audio) => (audio.preload = "auto"));
+    if (loading || !audioContext()) return;
+    loading = true;
+    Object.entries(SOUND_FILES).forEach(([name, file]) => {
+      fetch(file)
+        .then((response) => response.arrayBuffer())
+        .then((data) => new Promise((resolve, reject) => context.decodeAudioData(data, resolve, reject)))
+        .then((buffer) => (buffers[name] = buffer))
+        .catch(() => {}); // 解不了就用 <audio>
+    });
+  }
+
+  // 用 Web Audio 播；不能播就回傳 null。回傳 { stop }
+  function playBuffer(name, offset, onEnded) {
+    if (!running() || !buffers[name] || document.hidden) return null;
+    const source = context.createBufferSource();
+    source.buffer = buffers[name];
+    source.connect(context.destination);
+    if (onEnded) source.onended = onEnded;
+    source.start(0, offset);
+    return {
+      stop() {
+        source.onended = null;
+        try {
+          source.stop();
+        } catch (e) { /* 已經播完 */ }
+      }
+    };
+  }
+
+  function playFallback(name, offset, onEnded) {
+    const audio = fallbacks[name] || (fallbacks[name] = new Audio(SOUND_FILES[name]));
+    audio.onended = onEnded || null;
+    audio.currentTime = offset;
+    // 瀏覽器可能擋下播放；沒有聲音不影響遊戲。
+    audio.play().catch(() => onEnded && onEnded());
+    return {
+      stop() {
+        audio.onended = null;
+        audio.pause();
+      }
+    };
   }
 
   function play(name) {
     if (!soundOn) return;
-    const audio = sounds[name];
-    audio.currentTime = SOUND_START[name] || 0;
     duck();
-    // 瀏覽器可能擋下播放；沒有聲音不影響遊戲。
-    audio.play().catch(() => {});
+    const offset = SOUND_START[name] || 0;
+    playBuffer(name, offset) || playFallback(name, offset);
+  }
+
+  // 雙人倒數的滴答聲。只用 Web Audio，還沒解鎖就不響
+  function tick() {
+    if (!soundOn || !running() || document.hidden) return;
+    const now = context.currentTime;
+    const tone = context.createOscillator();
+    const volume = context.createGain();
+    tone.type = "triangle";
+    tone.frequency.value = 1100;
+    volume.gain.setValueAtTime(0.25, now);
+    volume.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+    tone.connect(volume).connect(context.destination);
+    tone.start(now);
+    tone.stop(now + 0.08);
   }
 
   // 回傳是否存進設定
   function setSound(on) {
     soundOn = on;
     const saved = QQ.store.saveSettings({ sound: on });
-    if (!on) Object.values(sounds).forEach((audio) => audio.pause());
+    if (!on) Object.values(fallbacks).forEach((audio) => audio.pause());
     if (!on) stopStinger();
     soundListeners.forEach((fn) => fn(on));
     return saved;
@@ -81,12 +160,12 @@
   /* 背景音樂：兩首曲子依場景切換。
      lobby：首頁、排行榜、成績頁、設定頁、雙人遊戲的等待與結算畫面；game：作答中（個人遊戲、雙人對戰）。
      <html data-music="lobby|game"> 的頁面一進來就放那首；"scene"（雙人遊戲）由 setMusicScene 依畫面決定。
-     手機瀏覽器要使用者點過畫面才肯出聲，所以每次點擊時再試。換頁時記住每首播到哪裡，下一頁接著放。 */
+     換頁時記住每首播到哪裡，下一頁接著放。 */
   const TRACKS = {
     lobby: { file: "backgroundmusicmaster-quiz-master-382651.mp3", volume: 0.35 },
     game: { file: "vadim_makes_sound-quiz-thinking-timer-loop-551268.mp3", volume: 0.25 } // 作答要專心，小聲一點
   };
-  const DUCK = 0.3; // 答對答錯音效響時，音樂壓到原本的幾成
+  const DUCK = 0.3; // 音效響時，音樂壓到原本的幾成
   const MUSIC_AT = "qq.musicAt."; // sessionStorage：換頁時每首的播放位置
   const musicMode = document.documentElement.dataset.music;
   const musicListeners = [];
@@ -95,24 +174,19 @@
   const level = (name) => Math.min(1, (TRACKS[name].volume * musicVolume) / 50);
   let scene = TRACKS[musicMode] ? musicMode : null; // 現在要放哪一首
   const players = {}; // 曲名 → { audio, gain }
-  let context = null;
 
   function player(name) {
     if (players[name]) return players[name];
     const audio = new Audio(TRACKS[name].file);
     audio.loop = true;
-    const { loopEnd } = TRACKS[name];
-    if (loopEnd) audio.addEventListener("timeupdate", () => { if (audio.currentTime >= loopEnd) audio.currentTime = 0; });
     try {
       const at = Number(sessionStorage.getItem(MUSIC_AT + name));
       if (at > 0) audio.currentTime = at;
     } catch (e) { /* 從頭放 */ }
+    // iPhone 不能用 audio.volume 調音量，改接到 Web Audio 用增益調
     let gain = null;
-    // iPhone 不能用 audio.volume 調音量，改用 Web Audio 的增益；file:// 下會變無聲，所以只在網站上用
-    const AudioContext = window.AudioContext || window.webkitAudioContext;
-    if (AudioContext && location.protocol !== "file:") {
+    if (audioContext()) {
       try {
-        context = context || new AudioContext();
         gain = context.createGain();
         gain.gain.value = level(name);
         context.createMediaElementSource(audio).connect(gain).connect(context.destination);
@@ -131,7 +205,7 @@
     });
     if (!want) return;
     const { audio } = player(want);
-    if (context && context.state !== "running") context.resume().catch(() => {});
+    if (context && !running()) context.resume().catch(() => {});
     if (audio.paused) audio.play().catch(() => {}); // 被擋下就等下一次點擊
   }
 
@@ -141,14 +215,14 @@
     const current = scene && players[scene];
     if (!current || current.audio.paused) return;
     const full = level(scene);
-    const setLevel = (level, seconds) => {
+    const setLevel = (value, seconds) => {
       if (current.gain) {
         const now = context.currentTime;
         current.gain.gain.cancelScheduledValues(now);
         current.gain.gain.setValueAtTime(current.gain.gain.value, now);
-        current.gain.gain.linearRampToValueAtTime(level, now + seconds);
+        current.gain.gain.linearRampToValueAtTime(value, now + seconds);
       } else {
-        current.audio.volume = level;
+        current.audio.volume = value;
       }
     };
     setLevel(full * DUCK, 0.05);
@@ -156,12 +230,8 @@
     duckTimer = setTimeout(() => setLevel(full, 0.6), 1100);
   }
 
-  /* 勝負音效：雙人勝利、個人破紀錄用拍手，雙人落敗用落敗音樂。
-     兩段都有十秒左右，播放時先停背景音樂，播完再接著放。算音效，跟著「音效」開關。 */
-  const STINGERS = { win: "clapping_short.mp3", lose: "badend1.mp3" };
+  /* 勝負音效：十秒左右，播放時先停背景音樂，播完再接著放。算音效，跟著「音效」開關。 */
   let stinger = null; // 正在播的勝負音效：{ stop }
-  // 雙人遊戲改用已解鎖的 Web Audio 播放（iPhone 不讓沒有點擊的 <audio> 出聲），見 duel-common.js
-  let stingerPlayer = null;
 
   function stopStinger() {
     if (!stinger) return;
@@ -172,20 +242,14 @@
 
   function playStinger(name) {
     stopStinger();
-    if (!soundOn || !STINGERS[name]) return;
+    if (!soundOn || !SOUND_FILES[name]) return;
     let handle = null;
     const done = () => {
       if (!handle || stinger !== handle) return;
       stinger = null;
       updateMusic();
     };
-    handle = stingerPlayer && stingerPlayer(name, done);
-    if (!handle) {
-      const audio = new Audio(STINGERS[name]);
-      audio.addEventListener("ended", done);
-      audio.play().catch(done); // 被瀏覽器擋下就直接回到背景音樂
-      handle = { stop: () => audio.pause() };
-    }
+    handle = playBuffer(name, 0, done) || playFallback(name, 0, done);
     stinger = handle;
     updateMusic();
   }
@@ -221,19 +285,22 @@
     updateMusic();
   }
 
-  if (musicMode) {
-    // 沒在放、或 Web Audio 還沒被允許出聲時才處理
-    const stuck = () => scene && (!players[scene] || players[scene].audio.paused || (context && context.state !== "running"));
-    for (const type of ["pointerdown", "keydown"]) {
-      document.addEventListener(type, () => { if (stuck()) updateMusic(); }, true);
-    }
-    document.addEventListener("visibilitychange", updateMusic);
-    window.addEventListener("pagehide", () => {
-      Object.keys(players).forEach((name) => {
-        try { sessionStorage.setItem(MUSIC_AT + name, String(players[name].audio.currentTime)); } catch (e) { /* 下一頁從頭放 */ }
-      });
-    });
+  // 每次點擊都試著解鎖聲音；背景音樂沒在放、或 Web Audio 還沒被允許出聲時再叫它放
+  function unlock() {
+    if (context && !running()) context.resume().catch(() => {});
+    loadSounds();
+    const stuck = musicOn && scene && (!players[scene] || players[scene].audio.paused || !running());
+    if (stuck && !stinger) updateMusic();
   }
+  for (const type of ["pointerdown", "pointerup", "touchend", "click", "keydown"]) {
+    document.addEventListener(type, unlock, true);
+  }
+  document.addEventListener("visibilitychange", updateMusic);
+  window.addEventListener("pagehide", () => {
+    Object.keys(players).forEach((name) => {
+      try { sessionStorage.setItem(MUSIC_AT + name, String(players[name].audio.currentTime)); } catch (e) { /* 下一頁從頭放 */ }
+    });
+  });
 
   /* 頁首與頁尾 */
   function buildTools() {
@@ -406,7 +473,6 @@
     if (event.persisted) location.reload();
   });
 
-  QQ.ui = { el, icon, toast, loadSounds, play, setSound, soundStart: SOUND_START, onSoundChange: (fn) => soundListeners.push(fn),
-    setMusic, setMusicVolume, setMusicScene, duckMusic: duck, playStinger, stopStinger, stingers: STINGERS,
-    setStingerPlayer: (fn) => (stingerPlayer = fn), onMusicChange: (fn) => musicListeners.push(fn) };
+  QQ.ui = { el, icon, toast, loadSounds, play, tick, setSound, onSoundChange: (fn) => soundListeners.push(fn),
+    setMusic, setMusicVolume, setMusicScene, playStinger, stopStinger, onMusicChange: (fn) => musicListeners.push(fn) };
 })(window);
