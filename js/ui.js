@@ -46,6 +46,10 @@
   const soundListeners = [];
   let soundOn = QQ.store.getSettings().sound;
 
+  // 音檔開頭的靜音（秒）。答錯音效前面空了約 0.5 秒、答對約 0.18 秒，
+  // 不跳過的話答錯會明顯比答對晚響。換音檔時要重新量。
+  const SOUND_START = { correct: 0.17, wrong: 0.49 };
+
   function loadSounds() {
     sounds.correct = new Audio("correctsound.mp4");
     sounds.wrong = new Audio("wrongsound.mp4");
@@ -55,7 +59,7 @@
   function play(name) {
     if (!soundOn) return;
     const audio = sounds[name];
-    audio.currentTime = 0;
+    audio.currentTime = SOUND_START[name] || 0;
     // 瀏覽器可能擋下播放；沒有聲音不影響遊戲。
     audio.play().catch(() => {});
   }
@@ -134,5 +138,5 @@
     if (event.persisted) location.reload();
   });
 
-  QQ.ui = { el, icon, toast, loadSounds, play, setSound, onSoundChange: (fn) => soundListeners.push(fn) };
+  QQ.ui = { el, icon, toast, loadSounds, play, setSound, soundStart: SOUND_START, onSoundChange: (fn) => soundListeners.push(fn) };
 })(window);

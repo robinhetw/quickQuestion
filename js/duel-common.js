@@ -78,7 +78,7 @@
     const source = audio.createBufferSource();
     source.buffer = buffers[name];
     source.connect(audio.destination);
-    source.start();
+    source.start(0, QQ.ui.soundStart[name] || 0); // 跳過音檔開頭的靜音
   }
 
   // 倒數的滴答聲
