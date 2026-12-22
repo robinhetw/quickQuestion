@@ -1037,6 +1037,26 @@ label.field {
   font-size: 0.875rem;
 }
 
+/* 音樂音量 */
+.volume-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.volume-head output {
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.range {
+  width: 100%;
+  height: 32px;
+  margin: 0;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
 .switch {
   appearance: none;
   position: relative;
@@ -1236,6 +1256,73 @@ label.field {
 .logo-a {
   animation-delay: 0.18s;
   transform-origin: 85% 100%;
+}
+
+/* 特效（js/fx.js）。減少動態時，下方的規則會把動畫全部關掉 */
+.fx-confetti {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1000;
+}
+
+/* 用了刪去卡：選項先縮小變淡，再落定成「已刪去」的樣子 */
+.option.fx-vanish {
+  animation: vanish 0.45s ease-out;
+}
+
+/* 用了換題卡：題目框像卡片一樣翻過來 */
+.bubble.fx-flip {
+  animation: flip 0.45s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+/* 救援卡用掉的那一下 */
+.card.fx-used {
+  animation: used 0.4s ease-out;
+}
+
+/* 破紀錄徽章：分數跑完才彈出來 */
+.record-badge {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: #f5b400;
+  color: #2b1d00;
+  font-weight: 800;
+  animation: badge 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) 0.9s backwards;
+}
+
+@keyframes vanish {
+  50% {
+    opacity: 0.2;
+    transform: scale(0.92);
+  }
+}
+
+@keyframes flip {
+  from {
+    opacity: 0.4;
+    transform: perspective(700px) rotateY(90deg);
+  }
+}
+
+@keyframes used {
+  30% {
+    transform: scale(1.12);
+  }
+  60% {
+    transform: scale(0.96);
+  }
+}
+
+@keyframes badge {
+  from {
+    opacity: 0;
+    transform: scale(0) rotate(-12deg);
+  }
 }
 
 @keyframes ask {

@@ -84,14 +84,15 @@
      手機瀏覽器要使用者點過畫面才肯出聲，所以每次點擊時再試。換頁時記住每首播到哪裡，下一頁接著放。 */
   const TRACKS = {
     lobby: { file: "backgroundmusicmaster-quiz-master-382651.mp3", volume: 0.35 },
-    // 作答要專心，小聲一點。這首最後約 4 秒是靜音，76 秒就跳回開頭，循環才不會斷掉
-    game: { file: "hitslab-gaming-game-minecraft-background-music-278382.mp3", volume: 0.25, loopEnd: 76 }
+    game: { file: "vadim_makes_sound-quiz-thinking-timer-loop-551268.mp3", volume: 0.25 } // 作答要專心，小聲一點
   };
   const DUCK = 0.3; // 答對答錯音效響時，音樂壓到原本的幾成
   const MUSIC_AT = "qq.musicAt."; // sessionStorage：換頁時每首的播放位置
   const musicMode = document.documentElement.dataset.music;
   const musicListeners = [];
   let musicOn = QQ.store.getSettings().music;
+  let musicVolume = QQ.store.getSettings().musicVolume; // 設定頁的音量 0–100，50 是預設音量
+  const level = (name) => Math.min(1, (TRACKS[name].volume * musicVolume) / 50);
   let scene = TRACKS[musicMode] ? musicMode : null; // 現在要放哪一首
   const players = {}; // 曲名 → { audio, gain }
   let context = null;
@@ -113,13 +114,13 @@
       try {
         context = context || new AudioContext();
         gain = context.createGain();
-        gain.gain.value = TRACKS[name].volume;
+        gain.gain.value = level(name);
         context.createMediaElementSource(audio).connect(gain).connect(context.destination);
       } catch (e) {
         gain = null;
       }
     }
-    if (!gain) audio.volume = TRACKS[name].volume;
+    if (!gain) audio.volume = level(name);
     return (players[name] = { audio, gain });
   }
 
@@ -139,7 +140,7 @@
   function duck() {
     const current = scene && players[scene];
     if (!current || current.audio.paused) return;
-    const full = TRACKS[scene].volume;
+    const full = level(scene);
     const setLevel = (level, seconds) => {
       if (current.gain) {
         const now = context.currentTime;
@@ -195,6 +196,22 @@
     const saved = QQ.store.saveSettings({ music: on });
     updateMusic();
     musicListeners.forEach((fn) => fn(on));
+    return saved;
+  }
+
+  // 調音量：拖動時即時生效。回傳是否存進設定
+  function setMusicVolume(value) {
+    const saved = QQ.store.saveSettings({ musicVolume: value });
+    musicVolume = QQ.store.getSettings().musicVolume;
+    clearTimeout(duckTimer);
+    Object.entries(players).forEach(([name, { audio, gain }]) => {
+      if (gain) {
+        gain.gain.cancelScheduledValues(context.currentTime);
+        gain.gain.setValueAtTime(level(name), context.currentTime);
+      } else {
+        audio.volume = level(name);
+      }
+    });
     return saved;
   }
 
@@ -390,6 +407,6 @@
   });
 
   QQ.ui = { el, icon, toast, loadSounds, play, setSound, soundStart: SOUND_START, onSoundChange: (fn) => soundListeners.push(fn),
-    setMusic, setMusicScene, duckMusic: duck, playStinger, stopStinger, stingers: STINGERS,
+    setMusic, setMusicVolume, setMusicScene, duckMusic: duck, playStinger, stopStinger, stingers: STINGERS,
     setStingerPlayer: (fn) => (stingerPlayer = fn), onMusicChange: (fn) => musicListeners.push(fn) };
 })(window);

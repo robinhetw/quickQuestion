@@ -234,6 +234,9 @@
       look = "locked";
     }
 
+    // 剛被刪掉的選項播一次動畫；第一次畫（例如重新整理後）不播
+    const before = button.dataset.state;
+    if (look === "removed" && before !== undefined && before !== "removed") QQ.fx.replay(button, "fx-vanish");
     button.dataset.state = look;
     button.disabled = look === "removed";
     button.setAttribute("aria-disabled", String(now.role !== "answer" || look === "removed"));
@@ -518,6 +521,7 @@
     }
     armedCard = null;
     play("card");
+    QQ.fx.replay(cardButtons[card].button, "fx-used");
     send({ type: "card", card }, (p) => p.cards.add(card), (p) => p.cards.delete(card));
     $("question").focus({ preventScroll: true });
   }

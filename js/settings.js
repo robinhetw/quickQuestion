@@ -69,6 +69,17 @@
   });
   QQ.ui.onMusicChange((on) => (music.checked = on));
 
+  /* 音樂音量：拖動時即時調整，放開時才顯示「已儲存」 */
+  const volume = $("musicVolume");
+  const showVolume = () => ($("musicVolumeValue").textContent = volume.value + "%");
+  volume.value = settings.musicVolume;
+  showVolume();
+  volume.addEventListener("input", () => {
+    QQ.ui.setMusicVolume(Number(volume.value));
+    showVolume();
+  });
+  volume.addEventListener("change", () => report(QQ.ui.setMusicVolume(Number(volume.value))));
+
   /* 語言 */
   const languages = document.querySelectorAll('input[name="lang"]');
   const showLang = () => languages.forEach((radio) => (radio.checked = radio.value === QQ.i18n.getLang()));

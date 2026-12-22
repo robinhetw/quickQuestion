@@ -135,6 +135,7 @@
   $("saveForm").addEventListener("submit", save);
   QQ.i18n.onChange(renderDone);
   renderDone();
+  QQ.fx.countUp($("score"), result.score);
   cheerRecord();
 
   // 分數超過這台裝置排行榜的最高分就拍手。每一局只拍一次，重新整理不會再響。
@@ -149,5 +150,10 @@
       sessionStorage.setItem(key, id);
     } catch (e) { /* 記不住就照樣拍手 */ }
     QQ.ui.playStinger("win");
+    QQ.fx.confetti();
+    const badge = el("p", "record-badge");
+    badge.dataset.i18n = "end.record";
+    badge.textContent = t("end.record");
+    document.querySelector(".summary-score").after(badge);
   }
 })();

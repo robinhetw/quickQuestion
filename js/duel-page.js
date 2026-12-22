@@ -40,8 +40,16 @@
 
   function cheer() {
     const { winner, reason } = view.game.summary;
-    if (reason === "draw") return;
-    QQ.ui.playStinger(winner === view.seat ? "win" : "lose");
+    const won = reason !== "draw" && winner === view.seat;
+    if (reason !== "draw") QQ.ui.playStinger(won ? "win" : "lose");
+    // 結算畫面在這之後才畫好，等下一格再讓分數跑、撒彩紙
+    requestAnimationFrame(() => {
+      document.querySelectorAll("#screen-end .final-score").forEach((score) => {
+        const number = score.firstChild;
+        if (number && number.nodeType === Node.TEXT_NODE) QQ.fx.countUp(number, number.textContent);
+      });
+      if (won) QQ.fx.confetti();
+    });
   }
 
   function showBusy(key) {

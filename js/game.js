@@ -91,6 +91,9 @@
     else if (answered && index === answered.optionIndex) state = "wrong";
     else if (answered) state = "rest";
 
+    // 剛被刪去卡刪掉的選項播一次動畫；第一次畫（例如接續上一局）不播
+    const before = view.button.dataset.state;
+    if (state === "removed" && before !== undefined && before !== "removed") QQ.fx.replay(view.button, "fx-vanish");
     view.button.dataset.state = state;
     view.button.disabled = option.removed;
     view.button.setAttribute("aria-disabled", String(option.removed || !!answered));
@@ -158,11 +161,12 @@
     $("live").textContent = announce ? announce() : "";
   }
 
-  function showNewQuestion() {
+  // effect：一般換題用 "enter"，換題卡用 "fx-flip"（翻牌）
+  function showNewQuestion(effect = "enter") {
     const bubble = $("bubble");
-    bubble.classList.remove("enter");
+    bubble.classList.remove("enter", "fx-flip");
     void bubble.offsetWidth; // 重新觸發進場動畫
-    bubble.classList.add("enter");
+    bubble.classList.add(effect);
     window.scrollTo(0, 0);
     $("question").focus({ preventScroll: true });
   }
@@ -239,7 +243,8 @@
     }
     guard();
     render();
-    if (applied && kind === "swap") showNewQuestion();
+    if (applied) QQ.fx.replay(cards[kind].button, "fx-used");
+    if (applied && kind === "swap") showNewQuestion("fx-flip");
     else $("question").focus({ preventScroll: true });
   }
 
