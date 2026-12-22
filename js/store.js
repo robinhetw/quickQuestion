@@ -22,7 +22,7 @@
     }
     return list.some(Boolean) ? "en" : "zh";
   }
-  const DEFAULTS = { name: "", revealSeconds: 10, answerSeconds: 15, cards: true, sound: true, reactions: true, lang: browserLang(), category: "all" };
+  const DEFAULTS = { name: "", revealSeconds: 10, answerSeconds: 15, cards: true, sound: true, music: true, reactions: true, lang: browserLang(), category: "all" };
   const CATEGORIES = ["all", "general", "science", "geography", "history", "animals"];
   const MAX_NAME_LENGTH = 12;
   const MAX_HIGH_SCORES = 10;
@@ -97,6 +97,7 @@
       answerSeconds: cleanSeconds(source.answerSeconds, 5, 60, base.answerSeconds),
       cards: bool("cards"),
       sound: bool("sound"),
+      music: bool("music"),
       reactions: bool("reactions"),
       lang: LANGS.includes(source.lang) ? source.lang : base.lang,
       category: CATEGORIES.includes(source.category) ? source.category : base.category,

@@ -517,6 +517,7 @@
       return;
     }
     armedCard = null;
+    play("card");
     send({ type: "card", card }, (p) => p.cards.add(card), (p) => p.cards.delete(card));
     $("question").focus({ preventScroll: true });
   }

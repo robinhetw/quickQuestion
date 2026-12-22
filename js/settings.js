@@ -62,6 +62,12 @@
     report(QQ.ui.setSound(sound.checked));
   });
   QQ.ui.onSoundChange((on) => (sound.checked = on));
+  const music = $("music");
+  music.checked = settings.music;
+  music.addEventListener("change", () => {
+    report(QQ.ui.setMusic(music.checked));
+  });
+  QQ.ui.onMusicChange((on) => (music.checked = on));
 
   /* 語言 */
   const languages = document.querySelectorAll('input[name="lang"]');

@@ -8,6 +8,7 @@
 
   const TICK_MS = 100;
   const SCREENS = ["menu", "create", "join", "busy", "lobby", "play", "end", "stopped"];
+  const MUSIC_SCENES = { menu: "lobby", create: "lobby", join: "lobby", lobby: "lobby", play: "game", end: "lobby" };
   const MODE_ICON = { sync: "⚔️", buzz: "🔔" };
   const LOCAL_HOST = /^(localhost|.+\.localhost|127(\.\d+){3}|\[::1\])$/;
 
@@ -22,14 +23,25 @@
 
   function showScreen(name) {
     if (screen === name) return;
+    const from = screen;
     screen = name;
     document.body.dataset.screen = name;
+    QQ.ui.setMusicScene(MUSIC_SCENES[name] || null); // 等待時放大廳音樂，開打換成作答音樂
+    // 剛打完才放勝負音效；重新整理後直接回到結算畫面時不放。離開結算就停。
+    if (name === "end" && from === "play") cheer();
+    else if (name !== "end") QQ.ui.stopStinger();
     SCREENS.forEach((other) => ($("screen-" + other).hidden = other !== name));
     if (name !== "play") QQ.duelGame.hide();
     window.scrollTo(0, 0);
     renderStatic();
     const heading = $("screen-" + name).querySelector("h1");
     if (heading && name !== "play") heading.focus({ preventScroll: true });
+  }
+
+  function cheer() {
+    const { winner, reason } = view.game.summary;
+    if (reason === "draw") return;
+    QQ.ui.playStinger(winner === view.seat ? "win" : "lose");
   }
 
   function showBusy(key) {

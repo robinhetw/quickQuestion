@@ -230,6 +230,7 @@
     armedCard = null;
     const applied = game.useCard(kind);
     if (applied) {
+      QQ.ui.play("card");
       saveProgress();
       announce = () => t(kind === "remove" ? "game.liveRemove" : "game.liveSwap");
     } else {

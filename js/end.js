@@ -135,4 +135,19 @@
   $("saveForm").addEventListener("submit", save);
   QQ.i18n.onChange(renderDone);
   renderDone();
+  cheerRecord();
+
+  // 分數超過這台裝置排行榜的最高分就拍手。每一局只拍一次，重新整理不會再響。
+  function cheerRecord() {
+    if (result.saved || result.score === 0) return;
+    const best = QQ.store.getHighScores().reduce((top, entry) => Math.max(top, entry.score), 0);
+    if (result.score <= best) return;
+    const key = "qq.cheered";
+    const id = JSON.stringify(result.history) + result.score;
+    try {
+      if (sessionStorage.getItem(key) === id) return;
+      sessionStorage.setItem(key, id);
+    } catch (e) { /* 記不住就照樣拍手 */ }
+    QQ.ui.playStinger("win");
+  }
 })();

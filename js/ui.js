@@ -9,7 +9,9 @@
     cross: "M6.5 6.5l11 11M17.5 6.5l-11 11",
     back: "M14.5 5.5L8 12l6.5 6.5",
     soundOn: "M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4.2 4.2 0 010 6M18 6.5a7.8 7.8 0 010 11",
-    soundOff: "M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5"
+    soundOff: "M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5",
+    musicOn: "M9 17V5.5l10-2V15M9 17a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0M19 15a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0",
+    musicOff: "M9 17V5.5l10-2V15M9 17a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0M19 15a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0M3.5 3.5l17 17"
   };
 
   function el(tag, className, text) {
@@ -53,6 +55,7 @@
   function loadSounds() {
     sounds.correct = new Audio("correctsound.mp4");
     sounds.wrong = new Audio("wrongsound.mp4");
+    sounds.card = new Audio("poka.mp3"); // 使用救援卡
     Object.values(sounds).forEach((audio) => (audio.preload = "auto"));
   }
 
@@ -60,6 +63,7 @@
     if (!soundOn) return;
     const audio = sounds[name];
     audio.currentTime = SOUND_START[name] || 0;
+    duck();
     // 瀏覽器可能擋下播放；沒有聲音不影響遊戲。
     audio.play().catch(() => {});
   }
@@ -69,8 +73,149 @@
     soundOn = on;
     const saved = QQ.store.saveSettings({ sound: on });
     if (!on) Object.values(sounds).forEach((audio) => audio.pause());
+    if (!on) stopStinger();
     soundListeners.forEach((fn) => fn(on));
     return saved;
+  }
+
+  /* 背景音樂：兩首曲子依場景切換。
+     lobby：首頁、排行榜、成績頁、設定頁、雙人遊戲的等待與結算畫面；game：作答中（個人遊戲、雙人對戰）。
+     <html data-music="lobby|game"> 的頁面一進來就放那首；"scene"（雙人遊戲）由 setMusicScene 依畫面決定。
+     手機瀏覽器要使用者點過畫面才肯出聲，所以每次點擊時再試。換頁時記住每首播到哪裡，下一頁接著放。 */
+  const TRACKS = {
+    lobby: { file: "backgroundmusicmaster-quiz-master-382651.mp3", volume: 0.35 },
+    // 作答要專心，小聲一點。這首最後約 4 秒是靜音，76 秒就跳回開頭，循環才不會斷掉
+    game: { file: "hitslab-gaming-game-minecraft-background-music-278382.mp3", volume: 0.25, loopEnd: 76 }
+  };
+  const DUCK = 0.3; // 答對答錯音效響時，音樂壓到原本的幾成
+  const MUSIC_AT = "qq.musicAt."; // sessionStorage：換頁時每首的播放位置
+  const musicMode = document.documentElement.dataset.music;
+  const musicListeners = [];
+  let musicOn = QQ.store.getSettings().music;
+  let scene = TRACKS[musicMode] ? musicMode : null; // 現在要放哪一首
+  const players = {}; // 曲名 → { audio, gain }
+  let context = null;
+
+  function player(name) {
+    if (players[name]) return players[name];
+    const audio = new Audio(TRACKS[name].file);
+    audio.loop = true;
+    const { loopEnd } = TRACKS[name];
+    if (loopEnd) audio.addEventListener("timeupdate", () => { if (audio.currentTime >= loopEnd) audio.currentTime = 0; });
+    try {
+      const at = Number(sessionStorage.getItem(MUSIC_AT + name));
+      if (at > 0) audio.currentTime = at;
+    } catch (e) { /* 從頭放 */ }
+    let gain = null;
+    // iPhone 不能用 audio.volume 調音量，改用 Web Audio 的增益；file:// 下會變無聲，所以只在網站上用
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    if (AudioContext && location.protocol !== "file:") {
+      try {
+        context = context || new AudioContext();
+        gain = context.createGain();
+        gain.gain.value = TRACKS[name].volume;
+        context.createMediaElementSource(audio).connect(gain).connect(context.destination);
+      } catch (e) {
+        gain = null;
+      }
+    }
+    if (!gain) audio.volume = TRACKS[name].volume;
+    return (players[name] = { audio, gain });
+  }
+
+  function updateMusic() {
+    const want = musicOn && !document.hidden && !stinger ? scene : null;
+    Object.keys(players).forEach((name) => {
+      if (name !== want) players[name].audio.pause();
+    });
+    if (!want) return;
+    const { audio } = player(want);
+    if (context && context.state !== "running") context.resume().catch(() => {});
+    if (audio.paused) audio.play().catch(() => {}); // 被擋下就等下一次點擊
+  }
+
+  // 音效響的時候把音樂壓低，約一秒後再慢慢回來
+  let duckTimer = 0;
+  function duck() {
+    const current = scene && players[scene];
+    if (!current || current.audio.paused) return;
+    const full = TRACKS[scene].volume;
+    const setLevel = (level, seconds) => {
+      if (current.gain) {
+        const now = context.currentTime;
+        current.gain.gain.cancelScheduledValues(now);
+        current.gain.gain.setValueAtTime(current.gain.gain.value, now);
+        current.gain.gain.linearRampToValueAtTime(level, now + seconds);
+      } else {
+        current.audio.volume = level;
+      }
+    };
+    setLevel(full * DUCK, 0.05);
+    clearTimeout(duckTimer);
+    duckTimer = setTimeout(() => setLevel(full, 0.6), 1100);
+  }
+
+  /* 勝負音效：雙人勝利、個人破紀錄用拍手，雙人落敗用落敗音樂。
+     兩段都有十秒左右，播放時先停背景音樂，播完再接著放。算音效，跟著「音效」開關。 */
+  const STINGERS = { win: "clapping_short.mp3", lose: "badend1.mp3" };
+  let stinger = null; // 正在播的勝負音效：{ stop }
+  // 雙人遊戲改用已解鎖的 Web Audio 播放（iPhone 不讓沒有點擊的 <audio> 出聲），見 duel-common.js
+  let stingerPlayer = null;
+
+  function stopStinger() {
+    if (!stinger) return;
+    stinger.stop();
+    stinger = null;
+    updateMusic();
+  }
+
+  function playStinger(name) {
+    stopStinger();
+    if (!soundOn || !STINGERS[name]) return;
+    let handle = null;
+    const done = () => {
+      if (!handle || stinger !== handle) return;
+      stinger = null;
+      updateMusic();
+    };
+    handle = stingerPlayer && stingerPlayer(name, done);
+    if (!handle) {
+      const audio = new Audio(STINGERS[name]);
+      audio.addEventListener("ended", done);
+      audio.play().catch(done); // 被瀏覽器擋下就直接回到背景音樂
+      handle = { stop: () => audio.pause() };
+    }
+    stinger = handle;
+    updateMusic();
+  }
+
+  // 回傳是否存進設定
+  function setMusic(on) {
+    musicOn = on;
+    const saved = QQ.store.saveSettings({ music: on });
+    updateMusic();
+    musicListeners.forEach((fn) => fn(on));
+    return saved;
+  }
+
+  // name 是 "lobby"、"game"，或 null 表示不放
+  function setMusicScene(name) {
+    scene = TRACKS[name] ? name : null;
+    updateMusic();
+  }
+
+  if (musicMode) {
+    // 沒在放、或 Web Audio 還沒被允許出聲時才處理
+    const stuck = () => scene && (!players[scene] || players[scene].audio.paused || (context && context.state !== "running"));
+    for (const type of ["pointerdown", "keydown"]) {
+      document.addEventListener(type, () => { if (stuck()) updateMusic(); }, true);
+    }
+    document.addEventListener("visibilitychange", updateMusic);
+    window.addEventListener("pagehide", () => {
+      Object.keys(players).forEach((name) => {
+        try { sessionStorage.setItem(MUSIC_AT + name, String(players[name].audio.currentTime)); } catch (e) { /* 下一頁從頭放 */ }
+      });
+    });
   }
 
   /* 頁首與頁尾 */
@@ -106,7 +251,21 @@
     soundListeners.push(showSound);
     showSound(soundOn);
 
-    tools.append(langButton, soundButton);
+    tools.append(langButton);
+    if (musicMode) {
+      const musicButton = el("button", "tool");
+      musicButton.type = "button";
+      musicButton.dataset.i18nLabel = "top.music";
+      const showMusic = (on) => {
+        musicButton.setAttribute("aria-pressed", String(on));
+        musicButton.replaceChildren(icon(on ? "musicOn" : "musicOff"));
+      };
+      musicButton.addEventListener("click", () => setMusic(!musicOn));
+      musicListeners.push(showMusic);
+      showMusic(musicOn);
+      tools.append(musicButton);
+    }
+    tools.append(soundButton);
     return tools;
   }
 
@@ -135,6 +294,7 @@
   );
   QQ.i18n.apply();
   watchTranslation();
+  updateMusic();
 
   /* 瀏覽器翻譯：使用者開了翻譯（常常是自動的），卻不知道網站本身就有中英兩種語言。
      偵測到翻譯時，在頁面最上方用「使用者要的語言」提醒，並給一顆直接切換的按鈕。 */
@@ -229,5 +389,7 @@
     if (event.persisted) location.reload();
   });
 
-  QQ.ui = { el, icon, toast, loadSounds, play, setSound, soundStart: SOUND_START, onSoundChange: (fn) => soundListeners.push(fn) };
+  QQ.ui = { el, icon, toast, loadSounds, play, setSound, soundStart: SOUND_START, onSoundChange: (fn) => soundListeners.push(fn),
+    setMusic, setMusicScene, duckMusic: duck, playStinger, stopStinger, stingers: STINGERS,
+    setStingerPlayer: (fn) => (stingerPlayer = fn), onMusicChange: (fn) => musicListeners.push(fn) };
 })(window);

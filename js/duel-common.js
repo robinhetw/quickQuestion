@@ -62,6 +62,8 @@
       if (location.protocol !== "file:") {
         loadBuffer("correct", "correctsound.mp4").catch(() => {});
         loadBuffer("wrong", "wrongsound.mp4").catch(() => {});
+        loadBuffer("card", "poka.mp3").catch(() => {});
+        Object.entries(QQ.ui.stingers).forEach(([name, file]) => loadBuffer(name, file).catch(() => {}));
       }
     }
     if (audio.state !== "running") audio.resume().catch(() => {});
@@ -75,11 +77,29 @@
       QQ.ui.play(name);
       return;
     }
+    QQ.ui.duckMusic();
     const source = audio.createBufferSource();
     source.buffer = buffers[name];
     source.connect(audio.destination);
     source.start(0, QQ.ui.soundStart[name] || 0); // 跳過音檔開頭的靜音
   }
+
+  // 勝負音效：結算畫面不是點擊當下出現的，用已解鎖的 Web Audio 播才不會被 iPhone 擋下。
+  // 回傳 { stop }；還沒載好或不能播就回傳 null，交給 ui.js 改用 <audio>。
+  QQ.ui.setStingerPlayer((name, onDone) => {
+    if (!canPlay() || !buffers[name]) return null;
+    const source = audio.createBufferSource();
+    source.buffer = buffers[name];
+    source.connect(audio.destination);
+    source.onended = onDone;
+    source.start();
+    return {
+      stop() {
+        source.onended = null;
+        source.stop();
+      }
+    };
+  });
 
   // 倒數的滴答聲
   function tick() {
