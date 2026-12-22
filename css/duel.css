@@ -189,6 +189,49 @@ body[data-screen="play"] .foot {
   outline-offset: 3px;
 }
 
+.categories {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.category {
+  position: relative;
+  cursor: pointer;
+}
+
+.category input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.category span {
+  height: 100%;
+  min-height: 48px;
+  padding: 6px;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.category input:checked + span {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.category input:focus-visible + span {
+  outline: 3px solid var(--link);
+  outline-offset: 3px;
+}
+
 .form-field {
   display: grid;
   gap: 6px;
@@ -362,6 +405,17 @@ body[data-screen="play"] .foot {
 
 .lobby-dock .btn {
   width: 100%;
+}
+
+.card-note.warn {
+  margin-bottom: 10px;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  background: var(--bad-bg);
+  color: var(--bad);
+  font-size: 1rem;
+  font-weight: 700;
+  text-align: start;
 }
 
 /* 對戰：比分列 */
@@ -540,6 +594,11 @@ body[data-screen="play"] .foot {
   padding-block: 5px;
 }
 
+.duel .option {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 .option[data-state="locked"] {
   border-style: dashed;
   background: none;
@@ -619,6 +678,15 @@ body[data-screen="play"] .foot {
   font-weight: 800;
 }
 
+.btn.buzz[data-count="true"] {
+  border-style: solid;
+  border-color: var(--link);
+  color: var(--link);
+  font-size: 2.5rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
 .btn.buzz:not(:disabled) {
   border-color: var(--primary);
   background: var(--primary);
@@ -693,6 +761,88 @@ body[data-screen="play"] .foot {
   font-size: 0.9375rem;
   text-align: center;
   font-variant-numeric: tabular-nums;
+}
+
+/* 表情 */
+.reactions {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+}
+
+.reveal .reactions {
+  margin-top: 6px;
+}
+
+.finals-area + .reactions {
+  margin-top: 12px;
+}
+
+.react {
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--tint);
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.react[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.side,
+.finals-area {
+  position: relative;
+}
+
+.pop {
+  position: absolute;
+  font-size: 2rem;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.pop:not(.show) {
+  display: none;
+}
+
+.pop.show {
+  animation: pop-in 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+}
+
+.side.p1 .pop {
+  right: 10px;
+  bottom: 4px;
+}
+
+.side.p2 .pop {
+  left: 10px;
+  bottom: 4px;
+}
+
+/* 結算時掛在各自成績卡的右上角 */
+.finals-area .pop {
+  top: -20px;
+  font-size: 2.5rem;
+}
+
+.finals-area .pop[data-pop="p1"] {
+  right: calc(50% + 8px);
+}
+
+.finals-area .pop[data-pop="p2"] {
+  right: 3px;
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.4);
+  }
 }
 
 /* 結算 */
@@ -840,6 +990,10 @@ body[data-screen="play"] .foot {
   }
   .duel .bubble {
     padding-block: 8px 11px;
+  }
+  #question[data-long="true"] {
+    font-size: 1.125rem;
+    line-height: 1.3;
   }
   .duel .bubble::after {
     left: 24px;

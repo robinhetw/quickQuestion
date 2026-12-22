@@ -10,11 +10,31 @@
   const TAP_GUARD_MS = 300;
   const OPTION_GAP = 16; // 與 .dock 上緣的漸層同高
 
-  const game = QQ.engine.createSolo({
-    bank: QQ.questions || [],
-    seenIds: QQ.store.getSeen(),
-    cardsEnabled: QQ.store.getSettings().cards
-  });
+  const settings = QQ.store.getSettings();
+  const seenIds = QQ.store.getSeen();
+  let category = settings.category;
+  const resumed = resume();
+  const game =
+    resumed || QQ.engine.createSolo({ bank: bankFor(category), seenIds, cardsEnabled: settings.cards });
+
+  function bankFor(name) {
+    return QQ.engine.bankFor(QQ.questions || [], name);
+  }
+
+  // 重新整理或分頁被手機回收後，接續同一局。設定改了也不影響進行中的一局。
+  function resume() {
+    const saved = QQ.store.getGame();
+    if (!saved || saved.version !== QQ.version) return null;
+    const restored = QQ.engine.restoreSolo({ snapshot: saved.snapshot, bank: bankFor(saved.category), seenIds });
+    if (restored) category = saved.category;
+    return restored;
+  }
+
+  function saveProgress() {
+    QQ.store.setGame({ version: QQ.version, category, snapshot: game.snapshot() });
+  }
+
+  const clearProgress = () => QQ.store.setGame(null);
 
   if (!game.current()) {
     $("noBank").hidden = false;
@@ -22,11 +42,24 @@
   }
   $("play").hidden = false;
 
-  let answered = null; // { optionIndex, correct, correctIndex, points }
+  let answered = lastAnswer(); // { optionIndex, correct, correctIndex, points }
   let armedCard = null; // 已點第一下的救援卡
   let swapUnavailable = false;
   let announce = null; // 回傳播報文字的函式，換語言時可以重新產生
   let guardUntil = 0;
+
+  // 接續時如果已經作答、還沒按下一題，要回到公布答案的畫面
+  function lastAnswer() {
+    if (game.state().phase !== "revealed") return null;
+    const { chosenAnswerIndex, correct } = game.result().history.at(-1);
+    const position = (answerIndex) => game.current().options.findIndex((option) => option.answerIndex === answerIndex);
+    return {
+      optionIndex: position(chosenAnswerIndex),
+      correct,
+      correctIndex: position(0),
+      points: correct ? QQ.engine.POINTS : 0
+    };
+  }
 
   const guard = () => (guardUntil = performance.now() + TAP_GUARD_MS);
   const guarded = () => performance.now() < guardUntil;
@@ -151,6 +184,7 @@
     if (guarded()) return;
     const outcome = game.answer(optionIndex);
     if (!outcome) return;
+    saveProgress();
     answered = { optionIndex, ...outcome };
     armedCard = null;
     announce = () => $("resultTitle").textContent + " " + $("resultDetail").textContent;
@@ -162,10 +196,12 @@
   }
 
   function finish() {
-    const result = game.result();
+    const result = { ...game.result(), category };
     QQ.store.addSeen(result.usedQuestionIds);
+    const saved = QQ.store.setLastResult(result);
+    clearProgress();
     // 存不進去時，至少把分數帶到結算頁
-    location.replace(QQ.store.setLastResult(result) ? "end.html" : "end.html?score=" + result.score);
+    location.replace(saved ? "end.html" : "end.html?score=" + result.score);
   }
 
   function next() {
@@ -174,6 +210,7 @@
       if (game.state().phase === "finished") finish();
       return;
     }
+    saveProgress();
     answered = null;
     announce = null;
     guard();
@@ -193,6 +230,7 @@
     armedCard = null;
     const applied = game.useCard(kind);
     if (applied) {
+      saveProgress();
       announce = () => t(kind === "remove" ? "game.liveRemove" : "game.liveSwap");
     } else {
       swapUnavailable = true;
@@ -218,11 +256,15 @@
   /* 離開確認；第一題還沒作答就直接離開 */
   const leaveDialog = $("leaveDialog");
   $("leave").addEventListener("click", (event) => {
-    if (game.current().number === 1 && !answered) return;
+    if (game.current().number === 1 && !answered) {
+      clearProgress();
+      return;
+    }
     event.preventDefault();
     leaveDialog.showModal();
   });
   $("leaveNo").addEventListener("click", () => leaveDialog.close());
+  $("leaveYes").addEventListener("click", clearProgress);
 
   document.addEventListener("keydown", (event) => {
     if (leaveDialog.open || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -244,4 +286,11 @@
   });
   QQ.ui.loadSounds();
   render();
+  if (resumed) {
+    QQ.ui.toast(t("game.resumed"));
+    if (answered) {
+      $("next").focus({ preventScroll: true });
+      showOutcome();
+    }
+  }
 })();

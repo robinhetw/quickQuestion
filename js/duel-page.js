@@ -4,7 +4,7 @@
   const QQ = window.QQ;
   const { el } = QQ.ui;
   const { t } = QQ.i18n;
-  const { $, rivalOf, playerName, errorKey, toast } = QQ.duelCommon;
+  const { $, rivalOf, playerName, versionNotice, errorKey, toast } = QQ.duelCommon;
 
   const TICK_MS = 100;
   const SCREENS = ["menu", "create", "join", "busy", "lobby", "play", "end", "stopped"];
@@ -53,7 +53,14 @@
     return ["lobby", "play", "end"].includes(screen) ? "duel.leave" : "top.home";
   }
 
+  function categoryName(category) {
+    return t("cat." + category);
+  }
+
   function renderStatic() {
+    $("categories").querySelectorAll("input").forEach((input) => {
+      input.nextElementSibling.textContent = categoryName(input.value);
+    });
     $("back").setAttribute("aria-label", t(backLabel()));
     $("createNameHint").textContent = t("duel.nameHint", { name: t("duel.p1") });
     $("joinNameHint").textContent = t("duel.nameHint", { name: t("duel.p2") });
@@ -79,6 +86,19 @@
   }
 
   // ---- 建立與加入 ----
+
+  function setUpCategories() {
+    $("categories").append(...["all", ...QQ.engine.CATEGORIES].map((category) => {
+      const label = el("label", "category");
+      const input = el("input");
+      input.type = "radio";
+      input.name = "category";
+      input.value = category;
+      input.checked = category === "all";
+      label.append(input, el("span"));
+      return label;
+    }));
+  }
 
   function setUpSteppers() {
     document.querySelectorAll(".stepper").forEach((stepper) => {
@@ -118,6 +138,7 @@
         answerSeconds: Number($("answerSeconds").value),
         revealSeconds: Number($("revealSeconds").value),
         cards: $("cardsOn").checked,
+        category: document.querySelector('input[name="category"]:checked').value,
       },
     };
     enter("create", () => QQ.room.create(options));
@@ -152,6 +173,7 @@
   }
 
   function openRoom(opened) {
+    QQ.duelReactions.reset();
     room = opened;
     invitedCode = null;
     // 已經在房間裡，重新整理靠 room.resume()，不必再帶房號。
@@ -188,6 +210,7 @@
     if (screen !== "lobby" && screen !== "play") $("leaveDialog").close();
     renderLeaveBody();
     renderBanner();
+    if (screen === "play" || screen === "end") QQ.duelReactions.show(room, view);
   }
 
   // ---- 等待開始 ----
@@ -198,6 +221,7 @@
   function seatState(seat) {
     const guest = view.players.p2;
     if (!view.players[seat].online) return "offline";
+    if (view.versionMismatch && view.versionMismatch.older === seat) return "old";
     if (seat === "p1") return guest && guest.ready ? "hostGo" : "hostWait";
     return guest.ready ? "ready" : "notReady";
   }
@@ -223,6 +247,7 @@
     const seconds = { answer: settings.answerSeconds, reveal: settings.revealSeconds };
     const isBuzz = mode === "buzz";
     return [
+      t("duel.rule.category", { name: categoryName(settings.category) }),
       t("duel.rule." + mode),
       t(isBuzz ? "duel.rule.buzzTime" : "duel.rule.time", seconds),
       t(!settings.cards ? "duel.rule.noCards" : isBuzz ? "duel.rule.cardsBuzz" : "duel.rule.cardsSync"),
@@ -264,10 +289,14 @@
     $("rulesList").replaceChildren(...ruleLines().map((line) => el("li", "", line)));
 
     const { ready } = view.players[view.seat];
-    $("lobbyNote").textContent = lobbyNote();
-    $("lobbyGo").textContent = t(isHost ? "duel.start" : ready ? "duel.unready" : "duel.ready");
-    $("lobbyGo").classList.toggle("btn-primary", isHost || !ready);
-    $("lobbyGo").disabled = isHost ? !view.canStart : !view.connected;
+    const notice = versionNotice(view);
+    const action = notice && notice.canReload ? "reload" : isHost ? "start" : ready ? "unready" : "ready";
+    $("lobbyNote").textContent = notice ? notice.text : lobbyNote();
+    $("lobbyNote").classList.toggle("warn", Boolean(notice));
+    $("lobbyGo").dataset.action = action;
+    $("lobbyGo").textContent = t("duel." + action);
+    $("lobbyGo").classList.toggle("btn-primary", action !== "unready");
+    $("lobbyGo").disabled = action === "reload" ? false : Boolean(notice) || (isHost ? !view.canStart : !view.connected);
   }
 
   // 開始、準備：處理中先停用，避免連點
@@ -281,7 +310,7 @@
     if (view) onView(view); // 恢復按鈕狀態
   }
 
-  const startGame = () => room.start({ bank: QQ.questions, seenIds: QQ.store.getSeen() });
+  const startGame = () => room.start({ bank: QQ.engine.bankFor(QQ.questions, view.settings.category), seenIds: QQ.store.getSeen() });
 
   async function copyLink(link) {
     try {
@@ -343,6 +372,7 @@
     leaving = true;
     showBusy("duel.busy.leave");
     renderBanner();
+    QQ.duelReactions.reset();
     if (room) await room.leave();
     leaving = false;
     room = null;
@@ -391,12 +421,16 @@
   });
   document.querySelectorAll('input[name="mode"]').forEach((input) => input.addEventListener("change", renderStatic));
   $("share").addEventListener("click", share);
-  $("lobbyGo").addEventListener("click", () =>
-    run($("lobbyGo"), () => (view.isHost ? startGame() : room.setReady(!view.players[view.seat].ready)))
-  );
+  $("lobbyGo").addEventListener("click", () => {
+    const { action } = $("lobbyGo").dataset;
+    if (action === "reload") location.reload(); // 之後會自動回到同一個房間
+    else run($("lobbyGo"), () => (action === "start" ? startGame() : room.setReady(action === "ready")));
+  });
   $("again").addEventListener("click", async () => {
     const { action } = $("again").dataset;
-    if (action === "new") {
+    if (action === "reload") {
+      location.reload();
+    } else if (action === "new") {
       await leaveRoom();
       showScreen("create");
     } else {
@@ -447,6 +481,7 @@
   const settings = QQ.store.getSettings();
   $("createName").value = $("joinName").value = settings.name;
   $("cardsOn").checked = settings.cards;
+  setUpCategories();
   setUpSteppers();
   resumeRoom();
 })();

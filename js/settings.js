@@ -5,14 +5,10 @@
   const { t } = QQ.i18n;
   const $ = (id) => document.getElementById(id);
   const settings = QQ.store.getSettings();
-  let toastTimer = 0;
 
   function report(saved) {
-    const toast = $("toast");
-    toast.textContent = t(saved ? "set.saved" : "set.saveFailed");
-    toast.classList.add("show");
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toast.classList.remove("show"), saved ? 1600 : 5000);
+    if (saved) QQ.ui.toast(t("set.saved"), 1600);
+    else QQ.ui.toast(t("set.saveFailed"), 5000);
   }
 
   /* 名字：邊打邊存，離開欄位時顯示整理後的結果 */
@@ -51,12 +47,14 @@
   });
 
   /* 開關 */
-  const cards = $("cards");
-  cards.checked = settings.cards;
-  cards.addEventListener("change", () => {
-    const saved = QQ.store.saveSettings({ cards: cards.checked });
-    cards.checked = QQ.store.getSettings().cards;
-    report(saved);
+  ["cards", "reactions"].forEach((key) => {
+    const input = $(key);
+    input.checked = settings[key];
+    input.addEventListener("change", () => {
+      const saved = QQ.store.saveSettings({ [key]: input.checked });
+      input.checked = QQ.store.getSettings()[key];
+      report(saved);
+    });
   });
   const sound = $("sound");
   sound.checked = settings.sound;

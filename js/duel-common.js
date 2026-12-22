@@ -13,6 +13,17 @@
     return player && player.name !== seat.toUpperCase() ? player.name : t("duel." + seat);
   }
 
+  // 兩邊版本不同時的說明；canReload 代表要重新整理的是這一邊。版本相同時回傳 null。
+  function versionNotice(view) {
+    const mismatch = view.versionMismatch;
+    if (!mismatch) return null;
+    if (mismatch.older === view.seat) return { canReload: true, text: t("duel.ver.mine") };
+    if (mismatch.older === rivalOf(view.seat)) {
+      return { canReload: false, text: t("duel.ver.rival", { name: playerName(view, mismatch.older) }) };
+    }
+    return { canReload: true, text: t("duel.err.version-mismatch") };
+  }
+
   // RoomError 的 code 都有對應文字，其餘當作暫時不能用
   function errorKey(error) {
     const key = "duel.err." + (error && error.code);
@@ -116,5 +127,5 @@
     }
   }
 
-  QQ.duelCommon = { $, rivalOf, playerName, errorKey, toast, play, tick, keepAwake };
+  QQ.duelCommon = { $, rivalOf, playerName, versionNotice, errorKey, toast, play, tick, keepAwake };
 })();

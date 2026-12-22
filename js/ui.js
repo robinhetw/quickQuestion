@@ -31,6 +31,16 @@
     return svg;
   }
 
+  /* 頁面底部的短暫提示，頁面要有 <p id="toast" class="toast" role="status"> */
+  let toastTimer = 0;
+  function toast(text, ms = 2500) {
+    const node = document.getElementById("toast");
+    node.textContent = text;
+    node.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => node.classList.remove("show"), ms);
+  }
+
   /* 音效：設定無法儲存時，靜音仍在目前頁面有效 */
   const sounds = {};
   const soundListeners = [];
@@ -124,5 +134,5 @@
     if (event.persisted) location.reload();
   });
 
-  QQ.ui = { el, icon, loadSounds, play, setSound, onSoundChange: (fn) => soundListeners.push(fn) };
+  QQ.ui = { el, icon, toast, loadSounds, play, setSound, onSoundChange: (fn) => soundListeners.push(fn) };
 })(window);

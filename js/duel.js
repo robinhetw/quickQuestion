@@ -17,7 +17,8 @@
 
   const INTRO_MS = 2000;
   const GRACE_MS = 1500; // 截止時間多留給網路傳輸的時間，畫面倒數要扣掉
-  const BUZZ_WINDOW_MS = 500;
+  const BUZZ_COUNTDOWN_MS = 3000; // 題目出現後倒數 3、2、1 才開放搶答；搶答的 elapsedMs 從開放時起算
+  const BUZZ_WINDOW_MS = 1000;
   const BUZZ_ANSWER_MS = 5000; // 搶到者與補答者的作答時間
   const EXTRA_TIME_MS = 10000;
 
@@ -42,7 +43,8 @@
     return state.settings.answerSeconds * 1000 + (cardsOf(state, player).time ? EXTRA_TIME_MS : 0);
   }
 
-  const answerCutoff = (state, player) => state.turn.startedAt + answerLimitMs(state, player) + GRACE_MS;
+  const opensAt = (state) => state.turn.startedAt + (state.mode === "buzz" ? BUZZ_COUNTDOWN_MS : 0);
+  const answerCutoff = (state, player) => opensAt(state) + answerLimitMs(state, player) + GRACE_MS;
 
   // 題目階段：玩家自己量的時間與裁判收到的時間都要在期限內。
   function inTime(state, event) {
@@ -145,7 +147,7 @@
 
     buzz: {
       can: (state, event) =>
-        state.mode === "buzz" && state.phase === "question" && isDuration(event.elapsedMs) &&
+        state.mode === "buzz" && state.phase === "question" && isDuration(event.elapsedMs) && event.now >= opensAt(state) &&
         event.elapsedMs <= answerLimitMs(state, event.player) && turnOf(state, event.player).buzzMs === undefined,
       apply(state, { player, elapsedMs, now }) {
         const { buzzer } = state.turn;
@@ -335,7 +337,7 @@
     return { winner, reason, players };
   }
 
-  const duel = { INTRO_MS, GRACE_MS, BUZZ_WINDOW_MS, BUZZ_ANSWER_MS, EXTRA_TIME_MS, create, reduce, summary };
+  const duel = { INTRO_MS, GRACE_MS, BUZZ_COUNTDOWN_MS, BUZZ_WINDOW_MS, BUZZ_ANSWER_MS, EXTRA_TIME_MS, create, reduce, summary };
 
   root.QQ = root.QQ || {};
   root.QQ.duel = duel;

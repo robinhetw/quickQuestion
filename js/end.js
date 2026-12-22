@@ -112,7 +112,7 @@
       $("name").focus();
       return;
     }
-    const { id, rank } = QQ.store.addHighScore({ name, score: result.score, noCard: !result.cardUsed });
+    const { id, rank } = QQ.store.addHighScore({ name, score: result.score, noCard: !result.cardUsed, category: result.category });
     if (rank === null && !missedBoard()) {
       showError("end.saveFailed");
       return;

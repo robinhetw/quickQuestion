@@ -4,7 +4,7 @@
   const QQ = window.QQ;
   const { el, icon } = QQ.ui;
   const { t, pick } = QQ.i18n;
-  const { $, rivalOf, playerName } = QQ.duelCommon;
+  const { $, rivalOf, playerName, versionNotice } = QQ.duelCommon;
 
   const PLAYERS = ["p1", "p2"];
   const bank = new Map((QQ.questions || []).map((question) => [question.id, question]));
@@ -94,6 +94,8 @@
     const name = playerName(view, rivalOf(seat));
     if (closedReason || !opponent || opponent.left) return { action: "new", note: t("duel.again.gone", { name }) };
     if (!opponent.online) return { action: "wait", note: t("duel.again.offline", { name }) };
+    const notice = versionNotice(view);
+    if (notice) return { action: notice.canReload ? "reload" : "wait", note: notice.text };
     if (isHost) {
       return canStart
         ? { action: "start", note: t("duel.again.hostGo", { name }) }
@@ -104,7 +106,7 @@
       : { action: "ready", note: t("duel.again.guest", { name }) };
   }
 
-  const AGAIN_LABEL = { new: "duel.newRoom", unready: "duel.again.cancel" };
+  const AGAIN_LABEL = { new: "duel.newRoom", reload: "duel.reload", unready: "duel.again.cancel" };
 
   function render(view) {
     const [outcome, title, sub] = verdict(view);

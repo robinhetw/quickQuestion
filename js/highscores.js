@@ -21,6 +21,7 @@
     const who = el("span", "score-who");
     who.append(el("span", "score-name", entry.name || t("hs.noName")));
     if (mine) who.append(el("span", "score-note", t("hs.mine")));
+    if (entry.category !== "all") who.append(el("span", "score-note", t("cat." + entry.category)));
     if (entry.noCard) who.append(el("span", "score-note", "🏅 " + t("hs.noCard")));
 
     item.append(rank, who, el("span", "score-points", t("game.score", { n: entry.score })));

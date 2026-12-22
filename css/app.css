@@ -375,6 +375,51 @@ label {
   grid-column: 1 / -1;
 }
 
+/* 分類緊跟著個人遊戲，和雙人遊戲隔開 */
+.topic {
+  position: relative;
+  grid-column: 1 / -1;
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+}
+
+.topic span {
+  position: absolute;
+  left: 18px;
+  color: var(--ink-soft);
+  pointer-events: none;
+}
+
+.topic select {
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 46px 8px 40%;
+  border: 2px solid var(--line-strong);
+  border-radius: var(--radius);
+  appearance: none;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1.125rem;
+  font-weight: 700;
+  text-align: end;
+  text-align-last: end;
+  cursor: pointer;
+}
+
+.topic::after {
+  content: "";
+  position: absolute;
+  right: 20px;
+  width: 9px;
+  height: 9px;
+  border: solid var(--link);
+  border-width: 0 2.5px 2.5px 0;
+  pointer-events: none;
+  transform: translateY(-3px) rotate(45deg);
+}
+
 /* 對話框 */
 .bubble {
   position: relative;
@@ -1119,6 +1164,14 @@ label.field {
   transition: opacity 0.15s;
 }
 
+/* 遊戲中放上方返回鈕與語言鈕之間，不蓋住選項和下一題 */
+.toast-top {
+  top: 8px;
+  bottom: auto;
+  left: calc(max(0px, 50% - 320px) + 60px);
+  transform: none;
+}
+
 .toast.show {
   opacity: 1;
 }
@@ -1179,6 +1232,16 @@ label.field {
   .actions,
   .dialog-actions {
     grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* 小手機的首頁：縮小標題，讓所有按鈕都在第一個畫面 */
+@media (max-height: 700px) and (max-width: 699px) {
+  .home {
+    gap: 16px;
+  }
+  .logo {
+    font-size: 3.25rem;
   }
 }
 

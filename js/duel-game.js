@@ -19,7 +19,10 @@
   let view = null;
   let now = null; // derive() 的結果：目前該顯示什麼
   let pending = null; // 已送出、裁判還沒回覆的操作
+  let press = null; // 手指碰到選項的那一刻：{ index, key, ms, x, y }
   let armedCard = null;
+  const TAP_SLOP = 10; // 手指移動不超過這個距離（px）算點一下
+  const LONG_QUESTION = 60; // 超過這個字數，小手機上改用較小的字，讓四個選項都放得下
   let guardUntil = 0;
   let shownStage = ""; // 畫面目前對應的 stageOf
   let lastStage = "";
@@ -37,10 +40,10 @@
 
   // ---- 現在是什麼畫面 ----
   // scene：count（3、2、1）、intro（決勝題）、soon（下一題快出現）、ask、reveal
-  // role（ask 時）：answer、buzz、judging、watch、sent、timeup
+  // role（ask 時）：answer、hold（倒數後才能搶）、buzz、judging、watch、sent、timeup
 
   function derive() {
-    const { id, state, showAt, countdownEndsAt } = view.game;
+    const { id, state, showAt, opensAt, countdownEndsAt } = view.game;
     const { phase, questionIndex } = state;
     const time = room.serverNow();
     const key = `${id}:${questionIndex}:${phase}`;
@@ -58,6 +61,9 @@
     let role;
     let limit = state.settings.answerSeconds * 1000 + (mine.cards && mine.cards.time ? EXTRA_TIME_MS : 0);
     let endsAt = countdownEndsAt;
+    if (phase === "question" && time < opensAt) {
+      return { key, scene: "ask", role: "hold", count: Math.ceil((opensAt - time) / 1000) };
+    }
     if (phase === "question" && state.mode === "buzz") {
       role = mine.buzzMs !== undefined || pending.buzz ? "judging" : late ? "timeup" : "buzz";
     } else if (phase === "question") {
@@ -86,7 +92,7 @@
       if (now.role === "sent") return t(rivalAnswered ? "duel.say.bothDone" : "duel.say.sent");
       return t(rivalAnswered ? "duel.say.rivalDone" : "duel.say.sync");
     }
-    if (now.role === "buzz" || now.role === "judging") return t("duel.say." + now.role);
+    if (["hold", "buzz", "judging"].includes(now.role)) return t("duel.say." + now.role);
     if (now.role === "sent") return t(pending.pass ? "duel.say.passed" : "duel.say.checking");
     if (now.role === "watch") return t(state.phase === "buzzed" ? "duel.say.lost" : "duel.say.rivalSteal");
     return t(state.phase === "buzzed" ? "duel.say.won" : "duel.say.steal");
@@ -103,7 +109,14 @@
     const text = el("span", "option-text");
     const status = el("span", "option-status");
     button.append(badge, text, status);
-    button.addEventListener("click", () => answer(index));
+    button.addEventListener("pointerdown", (event) => notePress(event, index));
+    button.addEventListener("pointercancel", () => (press = null)); // 變成捲動畫面，不算作答
+    button.addEventListener("pointerup", (event) => releasePress(event, index));
+    button.addEventListener("click", (event) => {
+      // detail 為 0 是鍵盤或輔助工具觸發的，沒有碰到的時間。
+      const pressedMs = takePress(index);
+      answer(index, event.detail > 0 ? pressedMs : undefined);
+    });
     $("options").append(button);
     return { button, badge, text, status };
   });
@@ -184,6 +197,7 @@
     const question = bank.get(id);
     $("category").textContent = question ? t("cat." + question.category) : "";
     $("question").textContent = question ? pick(question.question) : t("duel.noQuestion");
+    $("question").dataset.long = String($("question").textContent.length > LONG_QUESTION);
     $("stakes").hidden = !isFinal(state) && !isOvertime(state);
     $("stakes").textContent = t(isFinal(state) ? "duel.finalTag" : "duel.overtimeTag");
     options.forEach((answerIndex, index) => {
@@ -243,6 +257,8 @@
     $("status").textContent = statusText();
     $("status").dataset.tone = role === "answer" && state.mode === "buzz" ? "go" : "";
     $("buzz").disabled = role !== "buzz";
+    $("buzz").textContent = role === "hold" ? now.count : t("duel.buzzGo");
+    $("buzz").dataset.count = String(role === "hold");
     $("buzz").dataset.pressed = String(role === "judging");
     renderCards(state);
   }
@@ -366,7 +382,11 @@
       restartAnimation(timer, "beat");
       tickSound();
     }
-    lastSecond = now.urgent ? seconds : null;
+    if (now.role === "hold" && now.count !== lastSecond) {
+      restartAnimation($("buzz"), "beat");
+      tickSound();
+    }
+    lastSecond = now.role === "hold" ? now.count : now.urgent ? seconds : null;
     if (now.scene === "reveal") renderNextNote(seconds);
   }
 
@@ -442,13 +462,35 @@
     }
   }
 
-  function answer(index) {
-    if (guarded() || !now || now.role !== "answer" || optionButtons[index].button.disabled) return;
+  // 同步對戰以碰到選項的時間計算，放開才送出。
+  function notePress(event, index) {
+    const counts = event.button === 0 && view && view.mode === "sync" && now && now.role === "answer";
+    press = counts ? { index, key: pending.key, ms: room.elapsedMs(), x: event.clientX, y: event.clientY } : null;
+  }
+
+  // 有些手機長按後放開不會觸發 click，所以手指沒有移動時，放開就直接作答；其餘仍由 click 處理。
+  function releasePress(event, index) {
+    if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) <= TAP_SLOP) {
+      answer(index, takePress(index));
+    }
+  }
+
+  function takePress(index) {
+    const last = press;
+    press = null;
+    const matches = last && last.index === index && pending && last.key === pending.key;
+    return matches ? last.ms : undefined;
+  }
+
+  function answer(index, pressedMs) {
+    // 時間到之前就碰到、之後才放開的仍然算數。
+    const canAnswer = now && (now.role === "answer" || (now.role === "timeup" && pressedMs !== undefined));
+    if (guarded() || !canAnswer || optionButtons[index].button.disabled) return;
     // 刪去卡還沒生效前先等一下，避免選到即將刪掉的選項。
     const cards = view.game.state.players[view.seat].cards || {};
     if (pending.cards.has("remove") && !cards.remove) return;
     armedCard = null;
-    send({ type: "answer", option: index }, (p) => (p.answer = index), (p) => (p.answer = null));
+    send({ type: "answer", option: index, pressedMs }, (p) => (p.answer = index), (p) => (p.answer = null));
   }
 
   function buzz() {
@@ -479,6 +521,8 @@
     $("question").focus({ preventScroll: true });
   }
 
+  // 手指一碰到就算，不等放開，才不會輸給鍵盤；click 留給輔助工具，重複觸發不會算兩次。
+  $("buzz").addEventListener("pointerdown", (event) => event.button === 0 && buzz());
   $("buzz").addEventListener("click", buzz);
   $("pass").addEventListener("click", pass);
   $("next").addEventListener("click", next);
@@ -495,6 +539,8 @@
       }
     } else if (/^[1-4]$/.test(event.key)) {
       answer(Number(event.key) - 1);
+    } else if (event.key === " " && now.role === "answer" && event.target.closest(".option")) {
+      // 輪到自己作答時，空白鍵就是按下目前的選項，交給瀏覽器處理
     } else if (event.key === " " && !onControl) {
       event.preventDefault(); // 不要捲動頁面
       buzz();
@@ -526,6 +572,7 @@
       view = null;
       now = null;
       pending = null;
+      press = null;
       lastStage = "";
       lastSecond = null;
       keepAwake(false);

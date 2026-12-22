@@ -7,13 +7,14 @@
 //
 // 資料配置（rooms/{房號}）：
 //   touchedAt            房主在線時會定期更新；超過 ROOM_TTL_MS 沒更新就算過期，房號可被重用
-//   config               { mode, settings }，開房時決定
-//   seats/{p1|p2}        { uid, name }
+//   config               { mode, settings, version? }，開房時決定；version 是房主網頁的版本
+//   seats/{p1|p2}        { uid, name, version? }，version 只有房客寫
 //   presence/{p1|p2}     { session, online, seen, left? }，seen 是伺服器時間
 //   ready/{p1|p2}        準備要玩的局數（1、2…），所以再來一局時不用歸零
 //   game                 { id: 第幾局, state: duel 狀態的 JSON 字串 }
 //   events/{題號-操作}   房客的操作，at 是伺服器時間；用卡是 {題號}-card-{卡片}
 //   claim                { game, at }
+//   reactions/{p1|p2}    { emoji: 0–5, at }，只留最後一個
 (function (root) {
   "use strict";
 
@@ -39,11 +40,15 @@
 
   const TIMESTAMP = { ".sv": "timestamp" }; // Firebase 會換成伺服器時間
   const MODES = ["sync", "buzz"];
+  const CATEGORIES = ["all", "general", "science", "geography", "history", "animals"]; // 與 database.rules.json 一致
+  const REACTION_COUNT = 6;
+  const REACTION_INTERVAL_MS = 1000; // 規則放寬到 800，容許網路快慢不一
+  const PRESS_WINDOW_MS = 1500; // 碰到選項到放開送出，最多可以往前算多久
   const EVENT_TYPES = ["answer", "buzz", "pass", "card", "ready"];
   const PHASES = ["intro", "question", "buzzed", "steal", "reveal", "finished"];
 
   // code：not-configured、offline、invalid-code、room-not-found、room-full、room-expired、
-  //       not-ready、closed、denied（安全規則拒絕，多半是規則還沒發布）、unavailable
+  //       not-ready、version-mismatch、closed、denied（安全規則拒絕，多半是規則還沒發布）、unavailable
   class RoomError extends Error {
     constructor(code, cause) {
       super(`room: ${code}`);
@@ -82,12 +87,31 @@
   }
 
   function cleanSettings(settings) {
-    const { answerSeconds, revealSeconds, cards } = settings || {};
+    const { answerSeconds, revealSeconds, cards, category } = settings || {};
     return {
       answerSeconds: cleanSeconds(answerSeconds, 5, 60, 15),
       revealSeconds: cleanSeconds(revealSeconds, 3, 30, 10),
       cards: cards !== false,
+      category: cleanCategory(category),
     };
+  }
+
+  const cleanCategory = (category) => (CATEGORIES.includes(category) ? category : "all");
+
+  // js/version.js 沒載入時視為沒有版本，也就是舊網頁。
+  function pageVersion() {
+    const version = root.QQ && root.QQ.version;
+    return typeof version === "string" && version.length >= 1 && version.length <= 16 ? version : undefined;
+  }
+
+  // 比較兩邊的版本：相同回傳 null，否則回傳較舊的座位；看不出來時是 "unknown"。
+  function olderSeat(versions) {
+    const { p1, p2 } = versions;
+    if (p1 === p2) return null;
+    if (p1 === undefined) return "p1";
+    if (p2 === undefined) return "p2";
+    if (![p1, p2].every((version) => /^[0-9]+$/.test(version)) || Number(p1) === Number(p2)) return "unknown";
+    return Number(p1) < Number(p2) ? "p1" : "p2";
   }
 
   // 接受全形數字與空白；不是 6 位數回傳 null。
@@ -190,9 +214,10 @@
     if (previous) await withTimeout(backend, backend.set(roomPath(previous), null)).catch(() => {});
 
     const tab = randomId();
+    const version = pageVersion();
     const room = {
       touchedAt: TIMESTAMP,
-      config: { mode: options.mode, settings: cleanSettings(options.settings) },
+      config: { mode: options.mode, settings: cleanSettings(options.settings), ...(version && { version }) },
       seats: { p1: { uid, name: cleanName(options.name, "P1") } },
       presence: { p1: onlinePresence(`${tab}.0`) },
     };
@@ -215,6 +240,7 @@
     const { backend, storage } = environment(options);
     const { uid } = await backend.connect();
     const tab = randomId();
+    const version = pageVersion();
 
     const mySeat = await findMySeat(backend, code, uid);
     if (mySeat) return openRoom({ backend, storage, uid, code, seat: mySeat, tab });
@@ -233,7 +259,7 @@
 
     try {
       await withTimeout(backend, backend.update(roomPath(code), {
-        "seats/p2": { uid, name: cleanName(options.name, "P2") },
+        "seats/p2": { uid, name: cleanName(options.name, "P2"), ...(version && { version }) },
         "presence/p2": onlinePresence(`${tab}.0`),
         "ready/p2": null,
       }));
@@ -265,6 +291,7 @@
     const rival = otherSeat(seat);
     const path = roomPath(code);
     const at = (child) => `${path}/${child}`;
+    const myVersion = pageVersion();
 
     let raw = null; // 伺服器上的房間
     let game = null; // { id, state }；房主以自己這份為準，房客取自 raw
@@ -277,8 +304,10 @@
     let claimedAt = -Infinity;
     let closedReason = null;
     let handled = new Set(); // 房主已處理過的房客操作
-    let shown = { key: null, at: 0 }; // 本題在這支手機上出現的時間
+    let shown = { key: null, at: 0 }; // 本題在這支手機上可以開始作答（搶答）的時間
     let opened = false;
+    let openedAt = 0;
+    let myReaction = null;
     let beatTimer = null;
     let wakeTimer = null;
     let lastEmitted = "";
@@ -401,6 +430,7 @@
       const other = rivalPresence();
       if (live && other) times.push(other.staleAt, other.returnBy + GONE_MARGIN_MS);
       if (game && isPlaying() && now() < showAt()) times.push(showAt());
+      if (game && isPlaying() && now() < opensAt()) times.push(opensAt());
       const upcoming = times.filter((time) => time > now());
       if (upcoming.length) wakeTimer = backend.setTimeout(pump, Math.min(...upcoming) - now());
     }
@@ -409,13 +439,15 @@
 
     const isAnswering = () => Boolean(game && game.state.turn && ["question", "buzzed", "steal"].includes(game.state.phase));
     const showAt = () => (isAnswering() ? game.state.turn.startedAt + LEAD_MS : 0);
+    // 搶答時題目先出現，倒數完才開放；兩邊用同一個時間點。
+    const opensAt = () => (isAnswering() ? showAt() + (game.state.mode === "buzz" ? duel.BUZZ_COUNTDOWN_MS : 0) : 0);
 
     function noteQuestion() {
       if (!isAnswering()) return;
       const key = `${game.id}:${game.state.questionIndex}`;
       if (shown.key === key) return;
       // 重新整理後不能重新計時；否則以題目真正到達這支手機的時間為準。
-      shown = { key, at: opened ? Math.max(showAt(), now()) : showAt() };
+      shown = { key, at: opened ? Math.max(opensAt(), now()) : opensAt() };
     }
 
     function elapsedMs() {
@@ -429,7 +461,39 @@
       if (state.phase !== "question") return state.deadline;
       const extra = state.turn[seat] && state.turn[seat].cards && state.turn[seat].cards.time ? duel.EXTRA_TIME_MS : 0;
       const limit = state.settings.answerSeconds * 1000 + extra;
-      return Math.min(shown.at + limit, state.turn.startedAt + limit + duel.GRACE_MS);
+      return Math.min(shown.at + limit, opensAt() - LEAD_MS + limit + duel.GRACE_MS);
+    }
+
+    // ---- 版本 ----
+
+    const storedVersion = (who) => (who === "p1" ? raw.config.version : raw.seats.p2 && raw.seats.p2.version);
+
+    // 對手還沒入座或版本相同時是 null。沒有版本的一邊是舊網頁。
+    function versionMismatch() {
+      if (!raw.seats[rival]) return null;
+      const theirs = storedVersion(rival);
+      const older = olderSeat({ [seat]: myVersion, [rival]: theirs });
+      return older && { older, mine: myVersion || null, theirs: theirs || null };
+    }
+
+    // 重新整理後可能已換成新版網頁，要更新房間裡的紀錄，對方才知道版本已經一致。
+    function publishVersion() {
+      if (!myVersion || storedVersion(seat) === myVersion) return;
+      backend.set(at(isHost ? "config/version" : "seats/p2/version"), myVersion).catch(() => {});
+    }
+
+    // ---- 表情 ----
+
+    const canReact = () => Boolean(game) && (game.state.phase === "reveal" || game.state.phase === "finished");
+
+    // 作答時不顯示，開啟房間前的舊表情也不重播。
+    function reactions() {
+      if (!canReact()) return {};
+      const shownReactions = {};
+      if (myReaction) shownReactions[seat] = { ...myReaction };
+      const theirs = raw.reactions && raw.reactions[rival];
+      if (theirs && theirs.at >= openedAt) shownReactions[rival] = { emoji: theirs.emoji, at: theirs.at };
+      return shownReactions;
     }
 
     // ---- 給畫面的資料 ----
@@ -442,6 +506,7 @@
         raw.seats[who] ? { name: cleanName(raw.seats[who].name, who.toUpperCase()), online, ready: isReady(who) } : null;
       const players = { [seat]: playerView(seat, live), [rival]: playerView(rival, Boolean(other && other.online)) };
       const answering = isAnswering();
+      const mismatch = versionMismatch();
       return {
         code,
         seat,
@@ -450,7 +515,9 @@
         closedReason,
         connected: live,
         mode: raw.config.mode,
-        settings: { ...raw.config.settings },
+        settings: { ...raw.config.settings, category: cleanCategory(raw.config.settings.category) },
+        versionMismatch: mismatch,
+        reactions: reactions(),
         players,
         opponent: other && {
           online: other.online,
@@ -458,11 +525,12 @@
           gone: other.gone,
           returnBy: live && !other.online && !other.left ? other.returnBy : null,
         },
-        canStart: isHost && live && !closedReason && !isPlaying() && Boolean(other && other.online) && isReady(rival),
+        canStart: isHost && live && !closedReason && !isPlaying() && !mismatch && Boolean(other && other.online) && isReady(rival),
         game: game && {
           id: game.id,
           state: game.state,
           showAt: answering ? showAt() : null,
+          opensAt: answering ? opensAt() : null,
           countdownEndsAt: countdownEndsAt(),
           summary: duel.summary(game.state),
         },
@@ -548,8 +616,10 @@
     function finishOpening() {
       if (!settleOpening || !raw || !live) return;
       opened = true;
+      openedAt = now();
       settleOpening.resolve();
       settleOpening = null;
+      publishVersion(); // 會立刻觸發新的快照，所以放在開啟完成之後
       emit();
     }
 
@@ -580,12 +650,15 @@
     async function setReady(ready) {
       assertLive();
       if (isPlaying()) return;
+      // 對方可能是不會檢查版本的舊網頁，所以房客這邊也要擋。
+      if (ready && versionMismatch()) throw new RoomError("version-mismatch");
       await withTimeout(backend, backend.set(at(`ready/${seat}`), ready ? nextGameId() : null));
     }
 
-    // 第一局與再來一局都用這個；對手要先準備好。
+    // 第一局與再來一局都用這個；對手要先準備好。bank 是已依 view().settings.category 過濾的題庫。
     async function start({ bank, seenIds, rng } = {}) {
       assertLive();
+      if (versionMismatch()) throw new RoomError("version-mismatch");
       if (starting || !view().canStart) throw new RoomError("not-ready");
       const id = nextGameId();
       const { mode, settings } = raw.config;
@@ -606,13 +679,21 @@
       pump();
     }
 
-    // 送出自己的操作：{ type, option?, card? }。題號與經過時間由這裡填。
+    // 同步對戰以碰到選項的時間計分。搶答不適用，否則倒數時先按住就會變成 0 毫秒。
+    function answeredMs(type, pressedMs) {
+      const sentMs = elapsedMs();
+      if (type !== "answer" || game.state.mode !== "sync" || !Number.isFinite(pressedMs)) return sentMs;
+      const pressed = Math.round(pressedMs);
+      return pressed >= 0 && pressed <= sentMs && pressed >= sentMs - PRESS_WINDOW_MS ? pressed : sentMs;
+    }
+
+    // 送出自己的操作：{ type, option?, card?, pressedMs? }。題號與經過時間由這裡填。
     // 不合法或太晚（例如已作答、題目還沒顯示）時回傳 false。
-    async function send({ type, option, card }) {
+    async function send({ type, option, card, pressedMs }) {
       assertLive();
       if (!game || !EVENT_TYPES.includes(type)) return false;
-      if (isAnswering() && now() < showAt()) return false;
-      const event = { type, questionIndex: game.state.questionIndex, elapsedMs: elapsedMs() };
+      if (isAnswering() && now() < opensAt()) return false;
+      const event = { type, questionIndex: game.state.questionIndex, elapsedMs: answeredMs(type, pressedMs) };
       if (type === "answer") event.option = option;
       if (type === "card") event.card = card;
 
@@ -628,6 +709,26 @@
         await withTimeout(backend, backend.set(at(`events/${eventKey(event)}`), write));
         return true;
       } catch (error) {
+        if (isDenied(error)) return false;
+        throw error;
+      }
+    }
+
+    // 傳表情。不是公布答案或結算、太頻繁、編號不對時回傳 false。
+    async function react(index) {
+      assertLive();
+      const previous = myReaction;
+      if (!Number.isInteger(index) || index < 0 || index >= REACTION_COUNT || !canReact()) return false;
+      if (previous && now() < previous.at + REACTION_INTERVAL_MS) return false;
+      const mine = { emoji: index, at: now() };
+      myReaction = mine;
+      emit();
+      try {
+        await withTimeout(backend, backend.set(at(`reactions/${seat}`), { emoji: index, at: TIMESTAMP }));
+        return true;
+      } catch (error) {
+        if (myReaction === mine) myReaction = previous;
+        emit();
         if (isDenied(error)) return false;
         throw error;
       }
@@ -687,6 +788,7 @@
       setReady,
       start,
       send,
+      react,
       leave,
       elapsedMs,
       serverNow: now,
@@ -1013,6 +1115,8 @@
     randomCode,
     RoomError,
     createFakeServer,
+    CATEGORIES,
+    REACTION_COUNT,
     ROOM_TTL_MS,
     RETURN_MS,
     BEAT_MS,

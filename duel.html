@@ -14,9 +14,12 @@
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="css/app.css" />
-    <link rel="stylesheet" href="css/duel.css" />
+    <meta name="apple-mobile-web-app-title" content="快問快答" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="48x48" href="images/favicon.png" />
+    <link rel="apple-touch-icon" href="images/apple-touch-icon.png" />
+    <link rel="stylesheet" href="css/app.css?v=2" />
+    <link rel="stylesheet" href="css/duel.css?v=2" />
   </head>
   <body data-screen="busy">
     <header class="top">
@@ -61,6 +64,11 @@
               <span id="buzzHint" class="field-hint" data-i18n="duel.buzzHint"></span>
             </span>
           </label>
+        </fieldset>
+
+        <fieldset class="modes">
+          <legend data-i18n="home.category"></legend>
+          <div id="categories" class="categories"></div>
         </fieldset>
 
         <div class="panel">
@@ -163,11 +171,13 @@
         <div id="side-p1" class="side p1">
           <p class="side-name"><span class="side-label"></span><span class="you" data-i18n="duel.you"></span></p>
           <p class="side-score"></p>
+          <span class="pop" data-pop="p1" aria-hidden="true"></span>
         </div>
         <p id="timer" class="timer" role="timer" data-i18n-label="duel.timer"></p>
         <div id="side-p2" class="side p2">
           <p class="side-name"><span class="side-label"></span><span class="you" data-i18n="duel.you"></span></p>
           <p class="side-score"></p>
+          <span class="pop" data-pop="p2" aria-hidden="true"></span>
         </div>
       </div>
 
@@ -193,6 +203,7 @@
         <div id="cards" class="cards" role="group" data-i18n-label="game.cards"></div>
         <div id="reveal" class="reveal">
           <div id="outcome" class="outcome"></div>
+          <div class="reactions" role="group" data-reactions data-i18n-label="duel.react.group"></div>
           <p id="nextNote" class="next-note"></p>
           <button id="next" class="btn btn-primary" type="button"></button>
         </div>
@@ -206,7 +217,12 @@
         <h1 id="verdictTitle" tabindex="-1"></h1>
         <p id="verdictSub" class="summary-verdict"></p>
       </div>
-      <div id="finals" class="finals"></div>
+      <div class="finals-area">
+        <div id="finals" class="finals"></div>
+        <span class="pop" data-pop="p1" aria-hidden="true"></span>
+        <span class="pop" data-pop="p2" aria-hidden="true"></span>
+      </div>
+      <div class="reactions" role="group" data-reactions data-i18n-label="duel.react.group"></div>
       <table class="compare">
         <caption class="sr-only" data-i18n="duel.end.stats"></caption>
         <thead id="compareHead"></thead>
@@ -236,6 +252,7 @@
     </main>
 
     <footer class="foot"></footer>
+    <p id="reactLive" class="sr-only" aria-live="polite"></p>
     <p id="toast" class="toast" role="status"></p>
 
     <dialog id="leaveDialog" class="dialog" aria-labelledby="leaveTitle">
@@ -247,18 +264,20 @@
       </div>
     </dialog>
 
-    <script src="js/engine.js"></script>
-    <script src="js/questions.js"></script>
-    <script src="js/store.js"></script>
-    <script src="js/i18n.js"></script>
-    <script src="js/ui.js"></script>
-    <script src="js/duel.js"></script>
-    <script src="js/firebase-config.js"></script>
-    <script src="js/room.js"></script>
-    <script src="js/qr.js"></script>
-    <script src="js/duel-common.js"></script>
-    <script src="js/duel-game.js"></script>
-    <script src="js/duel-end.js"></script>
-    <script src="js/duel-page.js"></script>
+    <script src="js/version.js?v=2"></script>
+    <script src="js/engine.js?v=2"></script>
+    <script src="js/questions.js?v=2"></script>
+    <script src="js/store.js?v=2"></script>
+    <script src="js/i18n.js?v=2"></script>
+    <script src="js/ui.js?v=2"></script>
+    <script src="js/duel.js?v=2"></script>
+    <script src="js/firebase-config.js?v=2"></script>
+    <script src="js/room.js?v=2"></script>
+    <script src="js/qr.js?v=2"></script>
+    <script src="js/duel-common.js?v=2"></script>
+    <script src="js/duel-reactions.js?v=2"></script>
+    <script src="js/duel-game.js?v=2"></script>
+    <script src="js/duel-end.js?v=2"></script>
+    <script src="js/duel-page.js?v=2"></script>
   </body>
 </html>

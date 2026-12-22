@@ -1,4 +1,4 @@
-// localStorage 存取。儲存空間不可用或內容損壞時一律回傳預設值，不拋錯。
+// localStorage 與 sessionStorage 存取。儲存空間不可用或內容損壞時一律回傳預設值，不拋錯。
 (function (root) {
   "use strict";
 
@@ -7,26 +7,28 @@
     seen: "qq.seen",
     lastResult: "qq.lastResult",
     highScores: "highScores", // 沿用舊版的 key，保留既有紀錄
+    game: "qq.game", // 進行中的個人遊戲，放在 sessionStorage：只屬於這個分頁
   };
-  const DEFAULTS = { name: "", revealSeconds: 10, answerSeconds: 15, cards: true, sound: true, lang: "zh" };
+  const DEFAULTS = { name: "", revealSeconds: 10, answerSeconds: 15, cards: true, sound: true, reactions: true, lang: "zh", category: "all" };
   const LANGS = ["zh", "en"];
+  const CATEGORIES = ["all", "general", "science", "geography", "history", "animals"];
   const MAX_NAME_LENGTH = 12;
   const MAX_HIGH_SCORES = 10;
   const POINTS = 10;
   const MAX_SCORE = 100;
 
   // 瀏覽器停用儲存時，連讀取 root.localStorage 都可能拋錯，所以放在 try 內。
-  function read(key) {
+  function read(key, area = "localStorage") {
     try {
-      return JSON.parse(root.localStorage.getItem(key));
+      return JSON.parse(root[area].getItem(key));
     } catch (e) {
       return null;
     }
   }
 
-  function write(key, value) {
+  function write(key, value, area = "localStorage") {
     try {
-      root.localStorage.setItem(key, JSON.stringify(value));
+      root[area].setItem(key, JSON.stringify(value));
       return true;
     } catch (e) {
       return false;
@@ -83,7 +85,9 @@
       answerSeconds: cleanSeconds(source.answerSeconds, 5, 60, base.answerSeconds),
       cards: bool("cards"),
       sound: bool("sound"),
+      reactions: bool("reactions"),
       lang: LANGS.includes(source.lang) ? source.lang : base.lang,
+      category: CATEGORIES.includes(source.category) ? source.category : base.category,
     };
   }
 
@@ -137,6 +141,14 @@
     return write(KEYS.lastResult, result === undefined ? null : result);
   }
 
+  // 內容由 engine.restoreSolo 檢查
+  const getGame = () => read(KEYS.game, "sessionStorage");
+  const setGame = (game) => write(KEYS.game, game, "sessionStorage");
+
+  function cleanCategory(value) {
+    return CATEGORIES.includes(value) ? value : "all";
+  }
+
   function rankScores(entries) {
     // sort 是穩定排序：同分時先達成的排前面。
     return entries.sort((a, b) => b.score - a.score).slice(0, MAX_HIGH_SCORES);
@@ -154,18 +166,26 @@
         name: cleanName(item.name),
         score,
         noCard: item.noCard === true,
+        category: cleanCategory(item.category),
         date: typeof item.date === "string" ? item.date : null,
       });
     });
     return rankScores(entries);
   }
 
-  function addHighScore({ name, score, noCard }) {
+  function addHighScore({ name, score, noCard, category }) {
     const id = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
     const value = toNumber(score);
     if (!isScore(value)) return { id, rank: null };
 
-    const entry = { id, name: cleanName(name), score: value, noCard: noCard === true, date: new Date().toISOString() };
+    const entry = {
+      id,
+      name: cleanName(name),
+      score: value,
+      noCard: noCard === true,
+      category: cleanCategory(category),
+      date: new Date().toISOString(),
+    };
     const ranked = rankScores(getHighScores().concat(entry));
     const position = ranked.indexOf(entry);
     if (position === -1 || !write(KEYS.highScores, ranked)) return { id, rank: null };
@@ -177,6 +197,7 @@
     getSettings, saveSettings,
     getSeen, addSeen,
     getLastResult, setLastResult,
+    getGame, setGame,
     getHighScores, addHighScore,
   };
 
