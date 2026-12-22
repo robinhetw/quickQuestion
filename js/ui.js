@@ -207,6 +207,52 @@
     const { audio } = player(want);
     if (context && !running()) context.resume().catch(() => {});
     if (audio.paused) audio.play().catch(() => {}); // 被擋下就等下一次點擊
+    checkBlocked();
+  }
+
+  /* 「點一下開始」：手機瀏覽器在使用者點畫面前不讓網頁出聲（iPhone 每換一頁都要重新點）。
+     試著播放後仍然沒聲音，才蓋上這個畫面請使用者點一下；電腦能直接播時不會出現。 */
+  let gate = null;
+  let gateTimer = 0;
+  let pendingStinger = null; // 被擋下、等點一下再補播的勝負音效
+
+  function musicBlocked() {
+    const want = musicOn && !document.hidden && !stinger ? scene : null;
+    const current = want && players[want];
+    return Boolean(current) && (current.audio.paused || (Boolean(current.gain) && !running()));
+  }
+
+  function checkBlocked() {
+    clearTimeout(gateTimer);
+    gateTimer = setTimeout(() => (musicBlocked() || pendingStinger ? showGate() : hideGate()), 600);
+  }
+
+  function showGate() {
+    if (gate || document.hidden) return;
+    gate = el("div", "audio-gate");
+    gate.setAttribute("role", "dialog");
+    gate.setAttribute("aria-modal", "true");
+    gate.setAttribute("aria-labelledby", "audioGateTitle");
+    const button = el("button", "btn btn-primary btn-large audio-gate-go");
+    button.type = "button";
+    button.id = "audioGateTitle";
+    button.append(icon("musicOn"), label("audio.start"));
+    const hint = label("audio.startHint");
+    hint.className = "audio-gate-hint";
+    gate.append(button, hint);
+    // 點哪裡都算：document 上的 unlock 先在捕獲階段解鎖聲音，這裡再把畫面收掉
+    gate.addEventListener("click", hideGate);
+    gate.addEventListener("keydown", (event) => event.key === "Escape" && hideGate());
+    document.body.append(gate);
+    QQ.i18n.apply();
+    button.focus({ preventScroll: true });
+  }
+
+  function hideGate() {
+    clearTimeout(gateTimer);
+    if (!gate) return;
+    gate.remove();
+    gate = null;
   }
 
   // 音效響的時候把音樂壓低，約一秒後再慢慢回來
@@ -234,6 +280,7 @@
   let stinger = null; // 正在播的勝負音效：{ stop }
 
   function stopStinger() {
+    pendingStinger = null;
     if (!stinger) return;
     stinger.stop();
     stinger = null;
@@ -249,7 +296,15 @@
       stinger = null;
       updateMusic();
     };
-    handle = playBuffer(name, 0, done) || playFallback(name, 0, done);
+    handle = playBuffer(name, 0, done);
+    if (!handle && context && !running()) {
+      // 還不能出聲（手機剛換頁）：等使用者點一下開始畫面再補播
+      pendingStinger = name;
+      updateMusic();
+      checkBlocked();
+      return;
+    }
+    handle = handle || playFallback(name, 0, done);
     stinger = handle;
     updateMusic();
   }
@@ -289,6 +344,20 @@
   function unlock() {
     if (context && !running()) context.resume().catch(() => {});
     loadSounds();
+    if (pendingStinger) {
+      // 在這次點擊裡用 <audio> 播：Web Audio 要等 resume 完成才會出聲
+      const name = pendingStinger;
+      pendingStinger = null;
+      let handle = null;
+      const done = () => {
+        if (!handle || stinger !== handle) return;
+        stinger = null;
+        updateMusic();
+      };
+      handle = playFallback(name, 0, done);
+      stinger = handle;
+      updateMusic();
+    }
     const stuck = musicOn && scene && (!players[scene] || players[scene].audio.paused || !running());
     if (stuck && !stinger) updateMusic();
   }
