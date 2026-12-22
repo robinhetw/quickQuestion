@@ -1,0 +1,452 @@
+/* 雙人遊戲的流程：選擇 → 建立或加入 → 房間 → 對戰 → 結算，以及斷線與離開。 */
+(function () {
+  "use strict";
+  const QQ = window.QQ;
+  const { el } = QQ.ui;
+  const { t } = QQ.i18n;
+  const { $, rivalOf, playerName, errorKey, toast } = QQ.duelCommon;
+
+  const TICK_MS = 100;
+  const SCREENS = ["menu", "create", "join", "busy", "lobby", "play", "end", "stopped"];
+  const MODE_ICON = { sync: "⚔️", buzz: "🔔" };
+  const LOCAL_HOST = /^(localhost|.+\.localhost|127(\.\d+){3}|\[::1\])$/;
+
+  let screen = "";
+  let room = null;
+  let view = null; // 房間最後一次給的狀態
+  let busyKey = "duel.busy.resume";
+  let stopped = null; // { titleKey, bodyKey, retry }
+  let invitedCode = null; // 從連結帶來的房號
+  let leaving = false;
+  const formErrors = { create: "", join: "" };
+
+  function showScreen(name) {
+    if (screen === name) return;
+    screen = name;
+    document.body.dataset.screen = name;
+    SCREENS.forEach((other) => ($("screen-" + other).hidden = other !== name));
+    if (name !== "play") QQ.duelGame.hide();
+    window.scrollTo(0, 0);
+    renderStatic();
+    const heading = $("screen-" + name).querySelector("h1");
+    if (heading && name !== "play") heading.focus({ preventScroll: true });
+  }
+
+  function showBusy(key) {
+    busyKey = key;
+    showScreen("busy");
+    renderStatic();
+  }
+
+  function showStopped(titleKey, bodyKey, retry) {
+    stopped = { titleKey, bodyKey, retry };
+    showScreen("stopped");
+    renderStatic();
+  }
+
+  // ---- 不隨房間狀態改變的文字；換語言時重畫 ----
+
+  const currentMode = () => document.querySelector('input[name="mode"]:checked').value;
+
+  function backLabel() {
+    if (screen === "create" || screen === "join") return "duel.back";
+    return ["lobby", "play", "end"].includes(screen) ? "duel.leave" : "top.home";
+  }
+
+  function renderStatic() {
+    $("back").setAttribute("aria-label", t(backLabel()));
+    $("createNameHint").textContent = t("duel.nameHint", { name: t("duel.p1") });
+    $("joinNameHint").textContent = t("duel.nameHint", { name: t("duel.p2") });
+    const buzz = currentMode() === "buzz";
+    $("answerName").textContent = t(buzz ? "duel.buzzTime" : "duel.answer");
+    $("answerHint").textContent = t(buzz ? "duel.buzzTimeHint" : "duel.answerHint");
+    $("cardsHint").textContent = t(buzz ? "duel.cardsBuzz" : "duel.cardsSync");
+    $("joinHeading").textContent = invitedCode ? t("duel.joinTo", { code: invitedCode }) : t("duel.join");
+    $("codeField").hidden = Boolean(invitedCode);
+    $("otherCode").hidden = !invitedCode;
+    for (const form of ["create", "join"]) {
+      $(form + "Error").hidden = !formErrors[form];
+      $(form + "Error").textContent = formErrors[form] ? t(formErrors[form]) : "";
+    }
+    $("code").setAttribute("aria-invalid", String(formErrors.join === "duel.err.invalid-code"));
+    $("busyText").textContent = t(busyKey);
+    if (stopped) {
+      $("stoppedTitle").textContent = t(stopped.titleKey);
+      $("stoppedBody").textContent = t(stopped.bodyKey);
+      $("stoppedRetry").hidden = !stopped.retry;
+      $("stoppedRetry").textContent = t(stopped.titleKey === "duel.stop.replaced" ? "duel.stop.takeBack" : "duel.retry");
+    }
+  }
+
+  // ---- 建立與加入 ----
+
+  function setUpSteppers() {
+    document.querySelectorAll(".stepper").forEach((stepper) => {
+      const { key } = stepper.dataset;
+      const input = stepper.querySelector("input");
+      const [less, more] = stepper.querySelectorAll("button");
+      let value = QQ.store.getSettings()[key];
+      const show = () => {
+        input.value = value;
+        less.disabled = value <= Number(input.min);
+        more.disabled = value >= Number(input.max);
+      };
+      const set = (next) => {
+        if (Number.isFinite(next)) value = Math.min(Number(input.max), Math.max(Number(input.min), Math.round(next)));
+        show();
+        QQ.store.saveSettings({ [key]: value });
+      };
+      less.addEventListener("click", () => set(value - 1));
+      more.addEventListener("click", () => set(value + 1));
+      input.addEventListener("change", () => set(input.value === "" ? NaN : Number(input.value)));
+      show();
+    });
+  }
+
+  function takeName(input) {
+    const name = QQ.store.cleanName(input.value);
+    if (name) QQ.store.saveSettings({ name });
+    return name;
+  }
+
+  function createRoom(event) {
+    event.preventDefault();
+    const options = {
+      mode: currentMode(),
+      name: takeName($("createName")),
+      settings: {
+        answerSeconds: Number($("answerSeconds").value),
+        revealSeconds: Number($("revealSeconds").value),
+        cards: $("cardsOn").checked,
+      },
+    };
+    enter("create", () => QQ.room.create(options));
+  }
+
+  function joinRoom(event) {
+    event.preventDefault();
+    const code = invitedCode || $("code").value;
+    if (!QQ.room.normalizeCode(code)) {
+      formErrors.join = "duel.err.invalid-code";
+      renderStatic();
+      $("code").focus();
+      return;
+    }
+    const name = takeName($("joinName"));
+    enter("join", () => QQ.room.join({ code, name }));
+  }
+
+  // 失敗時回到原本的表單並說明原因。
+  async function enter(form, open) {
+    formErrors[form] = "";
+    showBusy("duel.busy." + form);
+    let opened;
+    try {
+      opened = await open();
+    } catch (error) {
+      formErrors[form] = errorKey(error);
+      showScreen(form);
+      return;
+    }
+    openRoom(opened);
+  }
+
+  function openRoom(opened) {
+    room = opened;
+    invitedCode = null;
+    // 已經在房間裡，重新整理靠 room.resume()，不必再帶房號。
+    try {
+      history.replaceState(null, "", location.pathname);
+    } catch (error) {
+      // file:// 可能不允許，不影響遊戲
+    }
+    room.subscribe(onView);
+  }
+
+  // ---- 房間狀態 → 畫面 ----
+
+  function onView(next) {
+    view = next;
+    if (leaving) return;
+    const { status, closedReason, game } = view;
+    const isOver = Boolean(game) && game.state.phase === "finished";
+    if (closedReason === "left") return;
+    if (closedReason === "replaced") {
+      showStopped("duel.stop.replaced", "duel.stop.replacedBody", resumeRoom);
+    } else if (isOver) {
+      showScreen("end"); // 房主先離開時房間會關閉，成績仍然留在畫面上
+      QQ.duelEnd.render(view);
+    } else if (status === "closed") {
+      showStopped("duel.stop.room-closed", "duel.stop.room-closedBody", null);
+    } else if (status === "playing") {
+      showScreen("play");
+      QQ.duelGame.show(room, view);
+    } else {
+      showScreen("lobby");
+      renderLobby();
+    }
+    if (screen !== "lobby" && screen !== "play") $("leaveDialog").close();
+    renderLeaveBody();
+    renderBanner();
+  }
+
+  // ---- 等待開始 ----
+
+  const roomLink = () => new URL(`?room=${view.code}`, location.href.split(/[?#]/)[0]).href;
+  const isLocal = () => location.protocol === "file:" || LOCAL_HOST.test(location.hostname);
+
+  function seatState(seat) {
+    const guest = view.players.p2;
+    if (!view.players[seat].online) return "offline";
+    if (seat === "p1") return guest && guest.ready ? "hostGo" : "hostWait";
+    return guest.ready ? "ready" : "notReady";
+  }
+
+  function seatRow(seat) {
+    const row = el("li", "seat " + seat);
+    row.append(el("span", "seat-badge", seat.toUpperCase()));
+    if (!view.players[seat]) {
+      row.append(el("span", "seat-empty", t("duel.seatEmpty")));
+      return row;
+    }
+    row.append(el("span", "seat-name", playerName(view, seat)));
+    if (seat === view.seat) row.append(el("span", "you", t("duel.you")));
+    const state = seatState(seat);
+    const status = el("span", "seat-status", t("duel.st." + state));
+    status.dataset.state = state;
+    row.append(status);
+    return row;
+  }
+
+  function ruleLines() {
+    const { mode, settings } = view;
+    const seconds = { answer: settings.answerSeconds, reveal: settings.revealSeconds };
+    const isBuzz = mode === "buzz";
+    return [
+      t("duel.rule." + mode),
+      t(isBuzz ? "duel.rule.buzzTime" : "duel.rule.time", seconds),
+      t(!settings.cards ? "duel.rule.noCards" : isBuzz ? "duel.rule.cardsBuzz" : "duel.rule.cardsSync"),
+      t("duel.rule.final"),
+      t("duel.rule.overtime"),
+    ];
+  }
+
+  function lobbyNote() {
+    const rival = view.players[rivalOf(view.seat)];
+    const name = playerName(view, rivalOf(view.seat));
+    if (view.isHost) {
+      if (!rival) return t("duel.note.noRival");
+      return t(view.canStart ? "duel.note.canStart" : "duel.note.waitReady", { name });
+    }
+    if (rival && !rival.online) return t("duel.note.hostAway", { name });
+    return t(view.players[view.seat].ready ? "duel.note.guestWait" : "duel.note.guestRead", { name });
+  }
+
+  function renderLobby() {
+    const { isHost, code, mode } = view;
+    const local = isLocal();
+    const hasRival = Boolean(view.players[rivalOf(view.seat)]);
+    $("lobbyHeading").textContent = t(isHost && !hasRival ? "duel.lobbyHost" : "duel.lobbyGuest");
+    $("invite").hidden = !isHost || hasRival; // 對手到了就不用再邀請，把位置讓給規則
+    $("roomCode").textContent = code;
+    $("qr").hidden = local;
+    $("share").hidden = local;
+    $("localNote").hidden = !local;
+    if (!local && $("qr").dataset.link !== roomLink()) {
+      $("qr").dataset.link = roomLink();
+      $("qr").replaceChildren(QQ.qr.toSvg(roomLink()));
+    }
+    $("qr").setAttribute("aria-label", t("duel.qr", { code }));
+
+    $("seats").replaceChildren(seatRow("p1"), seatRow("p2"));
+    $("rulesIcon").textContent = MODE_ICON[mode];
+    $("rulesMode").textContent = t("duel." + mode);
+    $("rulesList").replaceChildren(...ruleLines().map((line) => el("li", "", line)));
+
+    const { ready } = view.players[view.seat];
+    $("lobbyNote").textContent = lobbyNote();
+    $("lobbyGo").textContent = t(isHost ? "duel.start" : ready ? "duel.unready" : "duel.ready");
+    $("lobbyGo").classList.toggle("btn-primary", isHost || !ready);
+    $("lobbyGo").disabled = isHost ? !view.canStart : !view.connected;
+  }
+
+  // 開始、準備：處理中先停用，避免連點
+  async function run(button, action) {
+    button.disabled = true;
+    try {
+      await action();
+    } catch (error) {
+      toast(t(errorKey(error)));
+    }
+    if (view) onView(view); // 恢復按鈕狀態
+  }
+
+  const startGame = () => room.start({ bank: QQ.questions, seenIds: QQ.store.getSeen() });
+
+  async function copyLink(link) {
+    try {
+      await navigator.clipboard.writeText(link);
+      return true;
+    } catch (error) {
+      // 舊瀏覽器或非 https：改用選取文字的方式複製
+      const input = el("textarea", "sr-only");
+      input.value = link;
+      document.body.append(input);
+      input.select();
+      const copied = document.execCommand("copy");
+      input.remove();
+      $("share").focus();
+      return copied;
+    }
+  }
+
+  async function share() {
+    const link = roomLink();
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: t("title.home"), text: t("duel.shareText", { code: view.code }), url: link });
+        return;
+      } catch (error) {
+        if (error.name === "AbortError") return; // 玩家自己取消
+      }
+    }
+    toast(t((await copyLink(link)) ? "duel.copied" : "duel.copyFailed"));
+  }
+
+  // ---- 斷線提示 ----
+
+  function renderBanner() {
+    const inRoom = Boolean(view) && !view.closedReason && ["lobby", "play", "end"].includes(screen);
+    let text = "";
+    let returnBy = null;
+    if (inRoom && !view.connected) {
+      text = t("duel.net.self");
+    } else if (inRoom && screen === "play" && view.opponent && !view.opponent.online && !view.opponent.left) {
+      text = t("duel.net.rival", { name: playerName(view, rivalOf(view.seat)) });
+      returnBy = view.opponent.returnBy;
+    }
+    $("banner").hidden = !text;
+    if ($("bannerText").textContent !== text) $("bannerText").textContent = text;
+    $("bannerTime").textContent = returnBy
+      ? t("duel.res.seconds", { n: Math.max(0, Math.ceil((returnBy - room.serverNow()) / 1000)) })
+      : "";
+  }
+
+  // ---- 離開 ----
+
+  function renderLeaveBody() {
+    const key = screen === "play" ? "duel.leavePlaying" : view && view.isHost ? "duel.leaveHost" : "duel.leaveGuest";
+    $("leaveBody").textContent = t(key);
+  }
+
+  async function leaveRoom() {
+    leaving = true;
+    showBusy("duel.busy.leave");
+    renderBanner();
+    if (room) await room.leave();
+    leaving = false;
+    room = null;
+    view = null;
+  }
+
+  async function goHome() {
+    await leaveRoom();
+    location.href = "index.html";
+  }
+
+  $("back").addEventListener("click", (event) => {
+    if (screen === "menu" || screen === "busy" || screen === "stopped") return; // 直接回首頁
+    event.preventDefault();
+    if (screen === "create" || screen === "join") {
+      showScreen("menu");
+    } else if (screen === "end") {
+      goHome();
+    } else {
+      renderLeaveBody();
+      $("leaveDialog").showModal();
+    }
+  });
+  $("leaveNo").addEventListener("click", () => $("leaveDialog").close());
+  $("leaveYes").addEventListener("click", async () => {
+    $("leaveDialog").close();
+    await leaveRoom();
+    showScreen("menu");
+  });
+
+  // ---- 按鈕 ----
+
+  $("goCreate").addEventListener("click", () => showScreen("create"));
+  $("goJoin").addEventListener("click", () => {
+    showScreen("join");
+    if (!invitedCode) $("code").focus();
+  });
+  $("createForm").addEventListener("submit", createRoom);
+  $("joinForm").addEventListener("submit", joinRoom);
+  $("otherCode").addEventListener("click", () => {
+    $("code").value = "";
+    invitedCode = null;
+    formErrors.join = "";
+    renderStatic();
+    $("code").focus();
+  });
+  document.querySelectorAll('input[name="mode"]').forEach((input) => input.addEventListener("change", renderStatic));
+  $("share").addEventListener("click", share);
+  $("lobbyGo").addEventListener("click", () =>
+    run($("lobbyGo"), () => (view.isHost ? startGame() : room.setReady(!view.players[view.seat].ready)))
+  );
+  $("again").addEventListener("click", async () => {
+    const { action } = $("again").dataset;
+    if (action === "new") {
+      await leaveRoom();
+      showScreen("create");
+    } else {
+      run($("again"), () => (action === "start" ? startGame() : room.setReady(action === "ready")));
+    }
+  });
+  $("goHome").addEventListener("click", goHome);
+  $("stoppedRetry").addEventListener("click", () => stopped.retry());
+  $("stoppedMenu").addEventListener("click", () => showScreen("menu"));
+
+  QQ.i18n.onChange(() => {
+    renderStatic();
+    if (view && ["lobby", "play", "end"].includes(screen)) onView(view);
+  });
+
+  setInterval(() => {
+    if (screen === "play") QQ.duelGame.tick();
+    if (!$("banner").hidden) renderBanner();
+  }, TICK_MS);
+
+  // ---- 開啟頁面：先試著回到原本的房間 ----
+
+  async function resumeRoom() {
+    showBusy("duel.busy.resume");
+    let resumed;
+    try {
+      resumed = await QQ.room.resume();
+    } catch (error) {
+      showStopped("duel.stop.failed", errorKey(error), resumeRoom);
+      return;
+    }
+    if (resumed && invitedCode && resumed.code !== invitedCode && resumed.view().status !== "playing") {
+      await resumed.leave(); // 開了別的房間的連結，而舊房間沒有在對戰
+      resumed = null;
+    }
+    if (resumed) openRoom(resumed);
+    else showScreen(invitedCode || formErrors.join ? "join" : "menu");
+  }
+
+  const linkCode = new URLSearchParams(location.search).get("room");
+  if (linkCode !== null) {
+    invitedCode = QQ.room.normalizeCode(linkCode);
+    if (!invitedCode) {
+      $("code").value = linkCode.slice(0, 9);
+      formErrors.join = "duel.err.invalid-code";
+    }
+  }
+  const settings = QQ.store.getSettings();
+  $("createName").value = $("joinName").value = settings.name;
+  $("cardsOn").checked = settings.cards;
+  setUpSteppers();
+  resumeRoom();
+})();

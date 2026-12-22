@@ -1,20 +1,40 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-Hant-TW" data-page="home">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta http-equiv="X-UA-Compatible" content="ie=edge" />
-    <title>Quick Quiz</title>
-    <link rel="stylesheet" href="app.css" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f3f6ff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0c1328" media="(prefers-color-scheme: dark)" />
+    <title>快問快答</title>
+    <meta name="description" content="10 題常識，一個人挑戰，或兩支手機連線對戰。" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="快問快答" />
+    <meta property="og:description" content="10 題常識，一個人挑戰，或兩支手機連線對戰。" />
+    <meta property="og:image" content="https://robinhetw.github.io/quickQuestion/images/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="css/app.css" />
   </head>
   <body>
-    <div class="container">
-      <div id="home" class="flex-center flex-column">
-        <h1>Quick Quiz</h1>
-        <a class="btn" href="./game.html">Play</a>
-        <a class="btn" href="./highscores.html">High Scores</a>
-        
-      </div>
-    </div>
+    <header class="top"></header>
+    <main class="page home">
+      <h1 class="logo">
+        <span class="logo-q" data-i18n="app.logo1">快問</span>
+        <span class="logo-a" data-i18n="app.logo2">快答</span>
+      </h1>
+      <p class="lead" data-i18n="home.rule">一局 10 題，不限時間。答對一題得 10&nbsp;分，答錯不扣分。</p>
+      <nav class="menu">
+        <a class="btn btn-primary btn-large" href="game.html" data-i18n="home.solo">個人遊戲</a>
+        <a class="btn btn-tonal btn-large" href="duel.html" data-i18n="home.duo">雙人遊戲</a>
+        <a class="btn" href="highscores.html" data-i18n="home.scores">排行榜</a>
+        <a class="btn" href="settings.html" data-i18n="home.settings">設定</a>
+      </nav>
+    </main>
+    <footer class="foot"></footer>
+    <script src="js/store.js"></script>
+    <script src="js/i18n.js"></script>
+    <script src="js/ui.js"></script>
   </body>
 </html>

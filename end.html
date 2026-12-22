@@ -1,25 +1,70 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-Hant-TW" data-page="end">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta http-equiv="X-UA-Compatible" content="ie=edge" />
-    <title>Congrats!</title>
-    <link rel="stylesheet" href="app.css" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f3f6ff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0c1328" media="(prefers-color-scheme: dark)" />
+    <title>本局成績｜快問快答</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="css/app.css" />
   </head>
   <body>
-    <div class="container">
-      <div id="end" class="flex-center flex-column">
-        <h1 id="finalScore">
-          0
-        </h1>
-        <form><input type="text" id="username" name="username" placeholder="username" />
-        <button type="submit" class="btn" id="saveScoreBtn" onclick="saveHighScore(event)" disabled>Save</button>
+    <header class="top">
+      <a class="tool" href="index.html" data-icon="back" data-i18n-label="top.home" aria-label="回首頁"></a>
+    </header>
+    <main class="page">
+      <section id="empty" class="blank" hidden>
+        <h1 id="emptyTitle"></h1>
+        <p id="emptyBody"></p>
+        <a id="emptyStart" class="btn btn-primary" href="game.html"></a>
+        <a class="btn" href="index.html" data-i18n="top.home"></a>
+      </section>
+
+      <div id="done" hidden>
+        <section class="bubble summary">
+          <h1 data-i18n="end.heading"></h1>
+          <p class="summary-score"><span id="score"></span><small data-i18n="end.unit"></small></p>
+          <p id="verdict" class="summary-verdict"></p>
+        </section>
+
+        <ol id="marks" class="marks" data-i18n-label="end.marks"></ol>
+
+        <dl class="stats">
+          <div><dt data-i18n="end.correct"></dt><dd id="correct"></dd></div>
+          <div><dt data-i18n="end.streak"></dt><dd id="streak"></dd></div>
+        </dl>
+        <p id="noCard" class="no-card">🏅 <span data-i18n="end.noCard"></span></p>
+
+        <form id="saveForm" class="save" novalidate>
+          <label for="name" data-i18n="end.name"></label>
+          <div class="save-row">
+            <input id="name" class="input" type="text" maxlength="12" autocomplete="nickname" enterkeyhint="done" aria-describedby="saveError" />
+            <button class="btn btn-tonal" type="submit" data-i18n="end.save"></button>
+          </div>
+          <p id="saveError" class="field-error" role="alert" hidden></p>
         </form>
-        <a class="btn" href="./game.html">Play Again</a>
-        <a class="btn" href="./index.html">Go Home</a>
+        <p id="savedNote" class="saved-note" hidden>
+          <span data-i18n="end.saved"></span>
+          <a href="highscores.html" data-i18n="end.seeScores"></a>
+        </p>
+
+        <div class="actions">
+          <a class="btn btn-primary" href="game.html" data-i18n="end.again"></a>
+          <a class="btn" href="index.html" data-i18n="top.home"></a>
+        </div>
+
+        <section id="review" class="review" hidden>
+          <h2 data-i18n="end.review"></h2>
+          <ol id="reviewList"></ol>
+        </section>
       </div>
-    </div>
-    <script src="end.js"></script>
+    </main>
+    <footer class="foot"></footer>
+    <script src="js/questions.js"></script>
+    <script src="js/store.js"></script>
+    <script src="js/i18n.js"></script>
+    <script src="js/ui.js"></script>
+    <script src="js/end.js"></script>
   </body>
 </html>

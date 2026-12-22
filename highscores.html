@@ -1,22 +1,36 @@
 <!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta http-equiv="X-UA-Compatible" content="ie=edge">
-    <title>Highscores</title>
-
-    <link rel="stylesheet" href="app.css">
-    <link rel="stylesheet" href="highscores.css">
-</head>
-<body>
-    <div class="container">
-        <div id="highScores" class="flex-center flex-column">
-            <h1 id="finalScore">High Scores</h1>
-            <ul id="highScoresList"></ul>
-            <a href="index.html" class="btn">Go Home</a>
-        </div>
-    </div>
-    <script src="highscores.js"></script>
-</body>
+<html lang="zh-Hant-TW" data-page="highscores">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f3f6ff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0c1328" media="(prefers-color-scheme: dark)" />
+    <title>排行榜｜快問快答</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="css/app.css" />
+  </head>
+  <body>
+    <header class="top">
+      <a class="tool" href="index.html" data-icon="back" data-i18n-label="top.home" aria-label="回首頁"></a>
+    </header>
+    <main class="page">
+      <h1 data-i18n="hs.heading"></h1>
+      <p class="page-sub" data-i18n="hs.sub"></p>
+      <p id="message" class="message" role="status" hidden></p>
+      <ol id="list" class="scores" hidden></ol>
+      <section id="empty" class="blank" hidden>
+        <h2 data-i18n="hs.empty"></h2>
+        <p data-i18n="hs.emptyBody"></p>
+      </section>
+      <div class="actions">
+        <a class="btn btn-primary" href="game.html" data-i18n="end.start"></a>
+        <a class="btn" href="index.html" data-i18n="top.home"></a>
+      </div>
+    </main>
+    <footer class="foot"></footer>
+    <script src="js/store.js"></script>
+    <script src="js/i18n.js"></script>
+    <script src="js/ui.js"></script>
+    <script src="js/highscores.js"></script>
+  </body>
 </html>

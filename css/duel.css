@@ -1,0 +1,878 @@
+/* 雙人遊戲。左邊藍色是玩家 1、右邊橘色是玩家 2，另外都有名字與「你」標示。金色只用在決勝題。 */
+:root {
+  --p2: #b9440b;
+  --p2-tint: #ffe6d5;
+  --on-p2-tint: #83300a;
+  --gold: #f6c343;
+  --on-gold: #3b2a00;
+  --urgent: #c8202f;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --p2: #b9490f;
+    --p2-tint: #4d2714;
+    --on-p2-tint: #ffd0b3;
+    --urgent: #ff8089;
+  }
+}
+
+ul,
+fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  list-style: none;
+}
+
+.p1 {
+  --seat: var(--primary);
+  --seat-tint: var(--tint);
+  --on-seat-tint: var(--on-tint);
+}
+
+.p2 {
+  --seat: var(--p2);
+  --seat-tint: var(--p2-tint);
+  --on-seat-tint: var(--on-p2-tint);
+}
+
+body[data-screen="play"] .foot {
+  display: none;
+}
+
+.top {
+  position: relative;
+}
+
+.top-title {
+  position: absolute;
+  left: 50%;
+  font-weight: 700;
+  transform: translateX(-50%);
+}
+
+.btn:disabled,
+.btn[aria-disabled="true"] {
+  border: 2px dashed var(--line-strong);
+  background: none;
+  box-shadow: none;
+  color: var(--ink-soft);
+  cursor: not-allowed;
+  transform: none;
+}
+
+.btn-text {
+  border-color: transparent;
+  background: none;
+  color: var(--link);
+}
+
+.you {
+  flex: none;
+  padding: 0 8px;
+  border-radius: 99px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+/* 斷線提示 */
+.banner {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto 8px;
+  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.banner-time {
+  flex: none;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 選擇、表單 */
+.big-choices {
+  display: grid;
+  gap: 14px;
+  margin-top: 28px;
+}
+
+.modes {
+  display: grid;
+  gap: 10px;
+  margin-block: 16px;
+}
+
+.modes legend {
+  margin-bottom: 8px;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.mode {
+  position: relative;
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.mode input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.mode-icon {
+  font-size: 1.75rem;
+  line-height: 1;
+}
+
+.mode-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.mode-name {
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.mode::after {
+  content: "";
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border: 2px solid var(--line-strong);
+  border-radius: 50%;
+}
+
+.mode:has(:checked) {
+  border-color: var(--link);
+  background: var(--tint);
+  color: var(--on-tint);
+}
+
+.mode:has(:checked) .field-hint {
+  color: inherit;
+}
+
+.mode:has(:checked)::after {
+  border: 7px solid var(--link);
+  background: var(--surface);
+}
+
+.mode:has(:focus-visible) {
+  outline: 3px solid var(--link);
+  outline-offset: 3px;
+}
+
+.form-field {
+  display: grid;
+  gap: 6px;
+  margin-top: 20px;
+}
+
+.form-go {
+  width: 100%;
+  margin-top: 20px;
+}
+
+.form-go + .btn-text {
+  width: 100%;
+  margin-top: 10px;
+}
+
+.code-input {
+  min-height: 72px;
+  font-size: 2rem;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.spinner {
+  width: 40px;
+  height: 40px;
+  justify-self: center;
+  border: 4px solid var(--tint);
+  border-top-color: var(--link);
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* 等待開始 */
+#screen-lobby {
+  padding-bottom: 0;
+}
+
+.invite {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.room-code {
+  display: flex;
+  flex-direction: column;
+  color: var(--ink-soft);
+  font-weight: 600;
+  text-align: center;
+}
+
+.room-code strong {
+  margin-inline-end: -0.08em;
+  color: var(--ink);
+  font-size: clamp(3rem, 16vw, 4.5rem);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.qr {
+  width: min(200px, 56vw);
+  overflow: hidden;
+  border-radius: var(--radius);
+}
+
+.qr svg {
+  display: block;
+}
+
+.invite .btn {
+  width: 100%;
+}
+
+.seats {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.seat {
+  min-height: 56px;
+  padding: 8px 14px 8px 8px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: var(--radius);
+  background: var(--seat-tint);
+  color: var(--on-seat-tint);
+}
+
+.seat-badge {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--seat);
+  color: var(--on-primary);
+  font-weight: 800;
+}
+
+.seat-name {
+  min-width: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.seat-status {
+  flex: none;
+  margin-inline-start: auto;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.seat-status:is([data-state="ready"], [data-state="hostGo"])::before {
+  content: "✓ ";
+}
+
+.rules {
+  margin-top: 24px;
+}
+
+.rules-mode {
+  margin-top: 4px;
+  font-weight: 700;
+}
+
+.rules li {
+  position: relative;
+  margin-top: 6px;
+  padding-inline-start: 18px;
+}
+
+.rules li::before {
+  content: "";
+  position: absolute;
+  top: 0.6em;
+  left: 2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--link);
+}
+
+.lobby-dock {
+  position: sticky;
+  bottom: 0;
+}
+
+.lobby-dock::before {
+  content: "";
+  position: absolute;
+  inset: -16px 0 100%;
+  background: linear-gradient(transparent, var(--bg));
+  pointer-events: none;
+}
+
+.lobby-dock .btn {
+  width: 100%;
+}
+
+/* 對戰：比分列 */
+.versus {
+  display: grid;
+  grid-template-columns: 1fr 64px 1fr;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.side {
+  min-width: 0;
+  padding: 5px 12px 6px;
+  border-radius: var(--radius);
+  background: var(--seat);
+  color: var(--on-primary);
+}
+
+.side.p2 {
+  text-align: end;
+}
+
+.side-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.side.p2 .side-name {
+  flex-direction: row-reverse;
+}
+
+.side-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.side .you,
+.final .you {
+  background: var(--on-primary);
+  color: var(--seat);
+}
+
+.side-score {
+  font-size: 1.625rem;
+  font-weight: 800;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.timer {
+  font-size: 1.875rem;
+  font-weight: 800;
+  line-height: 1;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.timer[data-tone="calm"] {
+  color: var(--ink-soft);
+}
+
+.timer[data-tone="urgent"] {
+  color: var(--urgent);
+  font-size: 2.75rem;
+}
+
+.beat {
+  animation: beat 0.35s ease-out;
+}
+
+@keyframes beat {
+  35% {
+    transform: scale(1.18);
+  }
+}
+
+/* 3、2、1 與決勝題 */
+.curtain {
+  flex: 1;
+  margin-bottom: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  text-align: center;
+}
+
+.curtain-big {
+  font-size: 2.25rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.curtain-small {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.curtain[data-scene="count"] {
+  flex-direction: column-reverse;
+}
+
+.curtain[data-scene="count"] .curtain-big {
+  color: var(--link);
+  font-size: 9rem;
+  line-height: 1.1;
+}
+
+.duel[data-final="true"] .curtain {
+  border-radius: var(--radius-large);
+  background: var(--gold);
+  color: var(--on-gold);
+}
+
+.duel[data-final="true"] .curtain-big {
+  font-size: 3.5rem;
+}
+
+.curtain[data-scene="intro"] .curtain-big {
+  animation: ask 0.35s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+/* 題目 */
+.duel .bubble {
+  padding: 10px 16px 14px;
+}
+
+.duel .bubble-category {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 10px;
+  margin-bottom: 2px;
+}
+
+.stakes {
+  padding: 1px 10px;
+  border-radius: 99px;
+  background: var(--on-primary);
+  color: var(--primary);
+  font-weight: 700;
+}
+
+.duel[data-final="true"] .stakes {
+  background: var(--gold);
+  color: var(--on-gold);
+}
+
+.duel[data-final="true"] .bubble {
+  outline: 4px solid var(--gold);
+}
+
+.duel[data-final="true"] .bubble::after {
+  top: calc(100% + 3px);
+  background: var(--gold);
+}
+
+.duel[data-final="true"] .option:is([data-state=""], [data-state="locked"]) {
+  border-color: var(--gold);
+}
+
+.duel .options {
+  gap: 8px;
+  margin-top: 22px;
+}
+
+.duel .option {
+  padding-block: 5px;
+}
+
+.option[data-state="locked"] {
+  border-style: dashed;
+  background: none;
+}
+
+.option[data-state="chosen"] {
+  border-color: var(--link);
+  background: var(--tint);
+}
+
+.option[data-state="chosen"] .option-badge {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.duel .option-status:not(:empty) {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.chip {
+  padding: 1px 8px;
+  border-radius: 99px;
+  background: var(--seat);
+  color: var(--on-primary);
+}
+
+/* 操作區 */
+.duel-dock {
+  position: sticky;
+  bottom: 0;
+  padding-top: 8px;
+}
+
+.status {
+  min-height: 1.4em;
+  margin-bottom: 6px;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.status[data-tone="go"] {
+  color: var(--good);
+}
+
+.duel-dock .btn {
+  width: 100%;
+}
+
+.duel .cards {
+  grid-template-columns: none;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 8px;
+}
+
+.duel .card {
+  padding-inline: 4px;
+}
+
+.duel .card-name {
+  font-size: 0.9375rem;
+  white-space: nowrap;
+}
+
+.duel .card-hint {
+  line-height: 1.25;
+  text-align: center;
+}
+
+.btn.buzz {
+  min-height: 72px;
+  font-size: 1.75rem;
+  font-weight: 800;
+}
+
+.btn.buzz:not(:disabled) {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+  box-shadow: 0 4px 0 var(--primary-edge);
+}
+
+.btn.buzz:not(:disabled):active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--primary-edge);
+}
+
+.outcome {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.outcome-side {
+  min-width: 0;
+  padding: 6px 10px 8px;
+  border: 2px solid var(--seat);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.outcome-name {
+  overflow: hidden;
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.outcome-title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 1.0625rem;
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+.outcome-title .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.outcome-title[data-result="right"] {
+  color: var(--good);
+}
+
+.outcome-title[data-result="wrong"] {
+  color: var(--bad);
+}
+
+.outcome-title[data-result="none"] {
+  color: var(--ink-soft);
+}
+
+.outcome-details {
+  min-height: 1.4em;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.next-note {
+  margin-block: 6px;
+  color: var(--ink-soft);
+  font-size: 0.9375rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 結算 */
+.verdict h1 {
+  color: inherit;
+  font-size: 2.5rem;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.verdict[data-outcome="lose"] {
+  background: var(--tint);
+  color: var(--on-tint);
+}
+
+.verdict[data-outcome="lose"] h1 {
+  font-size: 2rem;
+}
+
+.finals {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 28px;
+}
+
+.final {
+  min-width: 0;
+  padding: 10px 12px 12px;
+  border-radius: var(--radius);
+  background: var(--seat);
+  color: var(--on-primary);
+}
+
+.final-score {
+  font-size: 3rem;
+  font-weight: 800;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.final-score small {
+  margin-inline-start: 0.2em;
+  font-size: 1.125rem;
+}
+
+.titles {
+  display: grid;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.titles li {
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.compare {
+  width: 100%;
+  margin-top: 16px;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.compare :is(th, td) {
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--line);
+  text-align: center;
+}
+
+.compare td {
+  font-size: 1.125rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.compare th {
+  color: var(--ink-soft);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.compare tbody th {
+  text-align: start;
+}
+
+.compare thead th {
+  overflow: hidden;
+  color: var(--on-seat-tint);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.again {
+  margin-top: 20px;
+}
+
+.again .actions {
+  margin-top: 8px;
+}
+
+.again .card-note {
+  font-size: 1rem;
+}
+
+@media (min-width: 700px) {
+  .versus {
+    grid-template-columns: 1fr 120px 1fr;
+    margin-bottom: 16px;
+  }
+  .side {
+    padding: 10px 18px;
+  }
+  .side-name {
+    font-size: 1.125rem;
+  }
+  .side-score {
+    font-size: 2.25rem;
+  }
+  .timer {
+    font-size: 2.75rem;
+  }
+  .timer[data-tone="urgent"] {
+    font-size: 3.75rem;
+  }
+  .duel .bubble {
+    padding: 16px 20px 20px;
+  }
+  .big-choices {
+    grid-template-columns: 1fr 1fr;
+  }
+  .curtain {
+    flex: 0 0 380px;
+  }
+}
+
+/* 小手機：省下間距，讓四個選項和操作區一起放進畫面 */
+@media (max-width: 699px) and (max-height: 700px) {
+  body[data-screen="play"] .top {
+    padding-block: 2px;
+  }
+  .versus {
+    margin-bottom: 8px;
+  }
+  .duel .bubble {
+    padding-block: 8px 11px;
+  }
+  .duel .bubble::after {
+    left: 24px;
+    height: 12px;
+  }
+  .duel .options {
+    gap: 6px;
+    margin-top: 18px;
+  }
+  .duel-dock {
+    padding-block: 6px max(8px, env(safe-area-inset-bottom));
+  }
+  .status {
+    margin-bottom: 4px;
+  }
+}
+
+/* 減少動態：最後幾秒只變色，不放大 */
+@media (prefers-reduced-motion: reduce) {
+  .timer[data-tone="urgent"] {
+    font-size: 1.875rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) and (min-width: 700px) {
+  .timer[data-tone="urgent"] {
+    font-size: 2.75rem;
+  }
+}
+
+/* 橫放的手機高度不夠，公布答案後改跟著內容捲動 */
+@media (max-height: 480px) {
+  .duel-dock:has(#reveal:not([hidden])) {
+    position: relative;
+  }
+}

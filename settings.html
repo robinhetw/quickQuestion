@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW" data-page="settings">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f3f6ff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0c1328" media="(prefers-color-scheme: dark)" />
+    <title>設定｜快問快答</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="css/app.css" />
+  </head>
+  <body>
+    <header class="top">
+      <a class="tool" href="index.html" data-icon="back" data-i18n-label="top.home" aria-label="回首頁"></a>
+    </header>
+    <main class="page">
+      <h1 data-i18n="set.heading"></h1>
+      <p class="page-sub" data-i18n="set.autosave"></p>
+
+      <section class="group" aria-labelledby="groupPlayer">
+        <h2 id="groupPlayer" data-i18n="set.player"></h2>
+        <div class="panel">
+          <div class="field field-stack">
+            <label class="field-name" for="name" data-i18n="set.name"></label>
+            <input id="name" class="input" type="text" maxlength="12" autocomplete="nickname" aria-describedby="nameHint" />
+            <span id="nameHint" class="field-hint" data-i18n="set.nameHint"></span>
+          </div>
+        </div>
+      </section>
+
+      <section class="group" aria-labelledby="groupPlay">
+        <h2 id="groupPlay" data-i18n="set.play"></h2>
+        <div class="panel">
+          <label class="field">
+            <span class="field-text">
+              <span id="cardsName" class="field-name" data-i18n="set.cards"></span>
+              <span id="cardsHint" class="field-hint" data-i18n="set.cardsHint"></span>
+            </span>
+            <input id="cards" class="switch" type="checkbox" role="switch" aria-labelledby="cardsName" aria-describedby="cardsHint" />
+          </label>
+          <label class="field">
+            <span class="field-text">
+              <span id="soundName" class="field-name" data-i18n="set.sound"></span>
+              <span id="soundHint" class="field-hint" data-i18n="set.soundHint"></span>
+            </span>
+            <input id="sound" class="switch" type="checkbox" role="switch" aria-labelledby="soundName" aria-describedby="soundHint" />
+          </label>
+          <div class="field" role="radiogroup" aria-labelledby="langName">
+            <span id="langName" class="field-name" data-i18n="set.lang"></span>
+            <div class="segments">
+              <label><input type="radio" name="lang" value="zh" /><span lang="zh-Hant-TW">中文</span></label>
+              <label><input type="radio" name="lang" value="en" /><span lang="en">English</span></label>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="group" aria-labelledby="groupDuo">
+        <h2 id="groupDuo"><span data-i18n="set.duo"></span></h2>
+        <p class="group-hint" data-i18n="set.duoHint"></p>
+        <div class="panel">
+          <div class="field" role="group" aria-labelledby="revealName">
+            <div class="field-text">
+              <label id="revealName" class="field-name" for="reveal" data-i18n="set.reveal"></label>
+              <span id="revealHint" class="field-hint" data-i18n="set.revealHint"></span>
+            </div>
+            <div class="stepper" data-key="revealSeconds">
+              <button type="button" data-i18n-label="set.less"><span aria-hidden="true">−</span></button>
+              <input id="reveal" type="number" inputmode="numeric" min="3" max="30" step="1" aria-describedby="revealHint" />
+              <button type="button" data-i18n-label="set.more"><span aria-hidden="true">+</span></button>
+            </div>
+          </div>
+          <div class="field" role="group" aria-labelledby="answerName">
+            <div class="field-text">
+              <label id="answerName" class="field-name" for="answer" data-i18n="set.answer"></label>
+              <span id="answerHint" class="field-hint" data-i18n="set.answerHint"></span>
+            </div>
+            <div class="stepper" data-key="answerSeconds">
+              <button type="button" data-i18n-label="set.less"><span aria-hidden="true">−</span></button>
+              <input id="answer" type="number" inputmode="numeric" min="5" max="60" step="1" aria-describedby="answerHint" />
+              <button type="button" data-i18n-label="set.more"><span aria-hidden="true">+</span></button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <p id="toast" class="toast" role="status"></p>
+    </main>
+    <footer class="foot"></footer>
+    <script src="js/store.js"></script>
+    <script src="js/i18n.js"></script>
+    <script src="js/ui.js"></script>
+    <script src="js/settings.js"></script>
+  </body>
+</html>

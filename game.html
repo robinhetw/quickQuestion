@@ -1,62 +1,79 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-Hant-TW" data-page="game">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta http-equiv="X-UA-Compatible" content="ie=edge" />
-    <title>Quick Quiz - Play</title>
-    <link rel="stylesheet" href="app.css" />
-    <link rel="stylesheet" href="game.css" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f3f6ff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0c1328" media="(prefers-color-scheme: dark)" />
+    <title>作答中｜快問快答</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="css/app.css" />
   </head>
   <body>
-    <div class="container">
-      <div id="loader"></div>
-      <div id="game" class="justify-center flex-column hidden">
-        <div id="hud">
-          <div id="hud-item">
-            <p id="progressText" class="hud-prefix">
-              Question
-            </p>
-            <div id="progressBar">
-              <div id="progressBarFull"></div>
-            </div>
+    <header class="top">
+      <a class="tool" id="leave" href="index.html" data-icon="back" data-i18n-label="game.leave" aria-label="離開這一局"></a>
+    </header>
+    <main id="play" class="page game" hidden>
+      <div class="hud">
+        <p id="number"></p>
+        <p id="score" class="hud-score"></p>
+      </div>
+      <div id="progress" class="progress" role="progressbar" aria-valuemin="0"></div>
+
+      <div id="bubble" class="bubble">
+        <p id="category" class="bubble-category"></p>
+        <h1 id="question" tabindex="-1"></h1>
+      </div>
+
+      <div id="options" class="options" role="group" data-i18n-label="game.options"></div>
+
+      <div class="dock">
+        <div id="cards" role="group" data-i18n-label="game.cards">
+          <p id="cardNote" class="card-note" data-i18n="game.cardNote"></p>
+          <div class="cards">
+            <button id="cardRemove" class="card" type="button">
+              <span class="card-name" data-i18n="game.remove"></span>
+              <span id="cardRemoveHint" class="card-hint"></span>
+            </button>
+            <button id="cardSwap" class="card" type="button">
+              <span class="card-name" data-i18n="game.swap"></span>
+              <span id="cardSwapHint" class="card-hint"></span>
+            </button>
           </div>
-          <div id="hud-item">
-            <p class="hud-prefix">
-              score
-            </p>
-            <h1 class="hud-main-text" id="score">
-              0
-            </h1>
+        </div>
+        <div id="result" class="result" hidden>
+          <div class="result-text">
+            <span id="resultIcon" class="result-icon"></span>
+            <p><strong id="resultTitle"></strong> <span id="resultDetail"></span></p>
           </div>
-        </div>
-        <h2 id="question"></h2>
-        <div class="choice-container">
-          <p class="choice-prefix">A</p>
-          <p class="choice-text" data-number="1"></p>
-        </div>
-        <div class="choice-container">
-          <p class="choice-prefix">B</p>
-          <p class="choice-text" data-number="2"></p>
-        </div>
-        <div class="choice-container">
-          <p class="choice-prefix">C</p>
-          <p class="choice-text" data-number="3"></p>
-        </div>
-        <div class="choice-container">
-          <p class="choice-prefix">D</p>
-          <p class="choice-text" data-number="4"></p>
+          <button id="next" class="btn btn-primary" type="button"></button>
         </div>
       </div>
-    </div>
-  
-    <audio id="incorrectSound"  >
-      <source src="wrongsound.mp4">
-    </audio>
-    <audio id="correctSound">
-        <source src="correctsound.mp4">
-    </audio>
+      <p id="live" class="sr-only" aria-live="polite"></p>
+    </main>
+    <main id="noBank" class="page" hidden>
+      <div class="blank">
+        <h1 data-i18n="game.noBankTitle"></h1>
+        <p data-i18n="game.noBankBody"></p>
+        <a class="btn btn-primary" href="index.html" data-i18n="top.home"></a>
+      </div>
+    </main>
+    <footer class="foot"></footer>
 
-    <script src="./game.js"></script>
+    <dialog id="leaveDialog" class="dialog" aria-labelledby="leaveTitle">
+      <h2 id="leaveTitle" data-i18n="game.leaveTitle"></h2>
+      <p data-i18n="game.leaveBody"></p>
+      <div class="dialog-actions">
+        <button id="leaveNo" class="btn btn-primary" type="button" data-i18n="game.leaveNo"></button>
+        <a class="btn" href="index.html" data-i18n="game.leaveYes"></a>
+      </div>
+    </dialog>
+
+    <script src="js/engine.js"></script>
+    <script src="js/questions.js"></script>
+    <script src="js/store.js"></script>
+    <script src="js/i18n.js"></script>
+    <script src="js/ui.js"></script>
+    <script src="js/game.js"></script>
   </body>
 </html>

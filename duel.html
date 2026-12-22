@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW" data-page="duel">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f3f6ff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0c1328" media="(prefers-color-scheme: dark)" />
+    <title>雙人遊戲｜快問快答</title>
+    <meta name="description" content="點開連結加入房間，用手機即時對戰 10 題常識。" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="來跟我對戰！｜快問快答" />
+    <meta property="og:description" content="點開連結加入房間，用手機即時對戰 10 題常識。" />
+    <meta property="og:image" content="https://robinhetw.github.io/quickQuestion/images/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="css/app.css" />
+    <link rel="stylesheet" href="css/duel.css" />
+  </head>
+  <body data-screen="busy">
+    <header class="top">
+      <a class="tool" id="back" href="index.html" data-icon="back"></a>
+      <p id="number" class="top-title"></p>
+    </header>
+
+    <div id="banner" class="banner" hidden>
+      <span id="bannerText" role="status"></span>
+      <span id="bannerTime" class="banner-time" aria-hidden="true"></span>
+    </div>
+
+    <!-- 選擇 -->
+    <main id="screen-menu" class="page menu-page" hidden>
+      <h1 tabindex="-1" data-i18n="duel.heading"></h1>
+      <p class="page-sub" data-i18n="duel.lead"></p>
+      <div class="big-choices">
+        <button id="goCreate" class="btn btn-primary btn-large" type="button" data-i18n="duel.create"></button>
+        <button id="goJoin" class="btn btn-tonal btn-large" type="button" data-i18n="duel.join"></button>
+      </div>
+    </main>
+
+    <!-- 建立房間 -->
+    <main id="screen-create" class="page" hidden>
+      <h1 tabindex="-1" data-i18n="duel.create"></h1>
+      <form id="createForm" novalidate>
+        <fieldset class="modes">
+          <legend data-i18n="duel.mode"></legend>
+          <label class="mode">
+            <input type="radio" name="mode" value="sync" checked aria-describedby="syncHint" />
+            <span class="mode-icon" aria-hidden="true">⚔️</span>
+            <span class="mode-text">
+              <span class="mode-name" data-i18n="duel.sync"></span>
+              <span id="syncHint" class="field-hint" data-i18n="duel.syncHint"></span>
+            </span>
+          </label>
+          <label class="mode">
+            <input type="radio" name="mode" value="buzz" aria-describedby="buzzHint" />
+            <span class="mode-icon" aria-hidden="true">🔔</span>
+            <span class="mode-text">
+              <span class="mode-name" data-i18n="duel.buzz"></span>
+              <span id="buzzHint" class="field-hint" data-i18n="duel.buzzHint"></span>
+            </span>
+          </label>
+        </fieldset>
+
+        <div class="panel">
+          <div class="field field-stack">
+            <label class="field-name" for="createName" data-i18n="duel.name"></label>
+            <input id="createName" class="input" type="text" maxlength="12" autocomplete="nickname" aria-describedby="createNameHint" />
+            <span id="createNameHint" class="field-hint"></span>
+          </div>
+          <div class="field">
+            <div class="field-text">
+              <label id="answerName" class="field-name" for="answerSeconds"></label>
+              <span id="answerHint" class="field-hint"></span>
+            </div>
+            <div class="stepper" data-key="answerSeconds">
+              <button type="button" data-i18n-label="set.less"><span aria-hidden="true">−</span></button>
+              <input id="answerSeconds" type="number" inputmode="numeric" min="5" max="60" step="1" aria-describedby="answerHint" />
+              <button type="button" data-i18n-label="set.more"><span aria-hidden="true">+</span></button>
+            </div>
+          </div>
+          <div class="field">
+            <div class="field-text">
+              <label class="field-name" for="revealSeconds" data-i18n="duel.reveal"></label>
+              <span id="revealHint" class="field-hint" data-i18n="duel.revealHint"></span>
+            </div>
+            <div class="stepper" data-key="revealSeconds">
+              <button type="button" data-i18n-label="set.less"><span aria-hidden="true">−</span></button>
+              <input id="revealSeconds" type="number" inputmode="numeric" min="3" max="30" step="1" aria-describedby="revealHint" />
+              <button type="button" data-i18n-label="set.more"><span aria-hidden="true">+</span></button>
+            </div>
+          </div>
+          <label class="field">
+            <span class="field-text">
+              <span id="cardsName" class="field-name" data-i18n="duel.cards"></span>
+              <span id="cardsHint" class="field-hint"></span>
+            </span>
+            <input id="cardsOn" class="switch" type="checkbox" role="switch" aria-labelledby="cardsName" aria-describedby="cardsHint" />
+          </label>
+        </div>
+        <p id="createError" class="field-error" role="alert" hidden></p>
+        <button class="btn btn-primary btn-large form-go" type="submit" data-i18n="duel.createGo"></button>
+      </form>
+    </main>
+
+    <!-- 加入房間 -->
+    <main id="screen-join" class="page" hidden>
+      <h1 id="joinHeading" tabindex="-1"></h1>
+      <form id="joinForm" novalidate>
+        <div id="codeField" class="form-field">
+          <label class="field-name" for="code" data-i18n="duel.code"></label>
+          <input id="code" class="input code-input" type="text" inputmode="numeric" maxlength="9" autocomplete="off" aria-describedby="codeHint" />
+          <span id="codeHint" class="field-hint" data-i18n="duel.codeHint"></span>
+        </div>
+        <div class="form-field">
+          <label class="field-name" for="joinName" data-i18n="duel.name"></label>
+          <input id="joinName" class="input" type="text" maxlength="12" autocomplete="nickname" aria-describedby="joinNameHint" />
+          <span id="joinNameHint" class="field-hint"></span>
+        </div>
+        <p id="joinError" class="field-error" role="alert" hidden></p>
+        <button class="btn btn-primary btn-large form-go" type="submit" data-i18n="duel.joinGo"></button>
+        <button id="otherCode" class="btn btn-text" type="button" data-i18n="duel.otherCode" hidden></button>
+      </form>
+    </main>
+
+    <!-- 等待連線 -->
+    <main id="screen-busy" class="page" hidden>
+      <div class="blank" role="status">
+        <span class="spinner" aria-hidden="true"></span>
+        <p id="busyText"></p>
+      </div>
+    </main>
+
+    <!-- 房間：等人、看規則、準備 -->
+    <main id="screen-lobby" class="page" hidden>
+      <h1 id="lobbyHeading" tabindex="-1"></h1>
+      <section id="invite" class="invite">
+        <p class="room-code"><span data-i18n="duel.code"></span><strong id="roomCode"></strong></p>
+        <div id="qr" class="qr" role="img"></div>
+        <button id="share" class="btn btn-tonal" type="button" data-i18n="duel.share"></button>
+        <p id="localNote" class="group-hint" data-i18n="duel.localNote" hidden></p>
+      </section>
+
+      <h2 class="sr-only" data-i18n="duel.players"></h2>
+      <ul id="seats" class="seats"></ul>
+
+      <section class="rules" aria-labelledby="rulesHeading">
+        <h2 id="rulesHeading"><span data-i18n="duel.rules"></span></h2>
+        <p class="rules-mode"><span id="rulesIcon" aria-hidden="true"></span> <span id="rulesMode"></span></p>
+        <ul id="rulesList"></ul>
+      </section>
+
+      <div class="dock lobby-dock">
+        <p id="lobbyNote" class="card-note" role="status"></p>
+        <button id="lobbyGo" class="btn btn-primary btn-large" type="button"></button>
+      </div>
+    </main>
+
+    <!-- 對戰 -->
+    <main id="screen-play" class="page game duel" hidden>
+      <div class="versus">
+        <div id="side-p1" class="side p1">
+          <p class="side-name"><span class="side-label"></span><span class="you" data-i18n="duel.you"></span></p>
+          <p class="side-score"></p>
+        </div>
+        <p id="timer" class="timer" role="timer" data-i18n-label="duel.timer"></p>
+        <div id="side-p2" class="side p2">
+          <p class="side-name"><span class="side-label"></span><span class="you" data-i18n="duel.you"></span></p>
+          <p class="side-score"></p>
+        </div>
+      </div>
+
+      <div id="curtain" class="curtain" hidden>
+        <p id="curtainBig" class="curtain-big"></p>
+        <p id="curtainSmall" class="curtain-small"></p>
+      </div>
+
+      <div id="board">
+        <div id="bubble" class="bubble">
+          <p class="bubble-category"><span id="category"></span><span id="stakes" class="stakes" hidden></span></p>
+          <h1 id="question" tabindex="-1"></h1>
+        </div>
+        <div id="options" class="options" role="group" data-i18n-label="game.options"></div>
+      </div>
+
+      <div id="dock" class="dock duel-dock">
+        <p id="status" class="status"></p>
+        <button id="buzz" class="btn buzz" type="button" aria-keyshortcuts="Space">
+          <span aria-hidden="true">🔔</span><span data-i18n="duel.buzzGo"></span>
+        </button>
+        <button id="pass" class="btn" type="button" data-i18n="duel.pass"></button>
+        <div id="cards" class="cards" role="group" data-i18n-label="game.cards"></div>
+        <div id="reveal" class="reveal">
+          <div id="outcome" class="outcome"></div>
+          <p id="nextNote" class="next-note"></p>
+          <button id="next" class="btn btn-primary" type="button"></button>
+        </div>
+      </div>
+      <p id="live" class="sr-only" aria-live="polite"></p>
+    </main>
+
+    <!-- 結算 -->
+    <main id="screen-end" class="page" hidden>
+      <div id="verdict" class="bubble summary verdict">
+        <h1 id="verdictTitle" tabindex="-1"></h1>
+        <p id="verdictSub" class="summary-verdict"></p>
+      </div>
+      <div id="finals" class="finals"></div>
+      <table class="compare">
+        <caption class="sr-only" data-i18n="duel.end.stats"></caption>
+        <thead id="compareHead"></thead>
+        <tbody id="compareBody"></tbody>
+      </table>
+      <div class="again">
+        <p id="againNote" class="card-note" role="status"></p>
+        <div class="actions">
+          <button id="again" class="btn btn-primary" type="button"></button>
+          <button id="goHome" class="btn" type="button" data-i18n="top.home"></button>
+        </div>
+      </div>
+      <section id="review" class="review" aria-labelledby="reviewHeading" hidden>
+        <h2 id="reviewHeading" data-i18n="duel.end.review"></h2>
+        <ol id="reviewList"></ol>
+      </section>
+    </main>
+
+    <!-- 房間關閉、換分頁、連不上 -->
+    <main id="screen-stopped" class="page" hidden>
+      <div class="blank">
+        <h1 id="stoppedTitle" tabindex="-1"></h1>
+        <p id="stoppedBody"></p>
+        <button id="stoppedRetry" class="btn btn-primary" type="button"></button>
+        <button id="stoppedMenu" class="btn" type="button" data-i18n="duel.heading"></button>
+      </div>
+    </main>
+
+    <footer class="foot"></footer>
+    <p id="toast" class="toast" role="status"></p>
+
+    <dialog id="leaveDialog" class="dialog" aria-labelledby="leaveTitle">
+      <h2 id="leaveTitle" data-i18n="duel.leaveTitle"></h2>
+      <p id="leaveBody"></p>
+      <div class="dialog-actions">
+        <button id="leaveNo" class="btn btn-primary" type="button" data-i18n="duel.leaveNo"></button>
+        <button id="leaveYes" class="btn" type="button" data-i18n="duel.leaveYes"></button>
+      </div>
+    </dialog>
+
+    <script src="js/engine.js"></script>
+    <script src="js/questions.js"></script>
+    <script src="js/store.js"></script>
+    <script src="js/i18n.js"></script>
+    <script src="js/ui.js"></script>
+    <script src="js/duel.js"></script>
+    <script src="js/firebase-config.js"></script>
+    <script src="js/room.js"></script>
+    <script src="js/qr.js"></script>
+    <script src="js/duel-common.js"></script>
+    <script src="js/duel-game.js"></script>
+    <script src="js/duel-end.js"></script>
+    <script src="js/duel-page.js"></script>
+  </body>
+</html>
