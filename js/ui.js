@@ -77,8 +77,10 @@
   function buildTools() {
     const tools = el("div", "tools");
 
-    const langButton = el("button", "tool tool-lang");
+    const langButton = el("button", "tool tool-lang notranslate");
     langButton.type = "button";
+    // 不讓瀏覽器翻譯：「中」會被翻成 Middle 之類，使用者就認不出這是語言鈕
+    langButton.translate = false;
     langButton.dataset.i18nLabel = "top.lang";
     const zh = el("span", "", "中");
     const en = el("span", "", "EN");
@@ -132,6 +134,95 @@
     label("foot.adapted")
   );
   QQ.i18n.apply();
+  watchTranslation();
+
+  /* 瀏覽器翻譯：使用者開了翻譯（常常是自動的），卻不知道網站本身就有中英兩種語言。
+     偵測到翻譯時，在頁面最上方用「使用者要的語言」提醒，並給一顆直接切換的按鈕。 */
+  function watchTranslation() {
+    const page = document.documentElement;
+    const CLOSED = "qq.translateHintClosed"; // 關過就不再出現，只限這個分頁
+    let banner = null;
+    let timer = 0;
+
+    const closed = () => {
+      try { return sessionStorage.getItem(CLOSED) === "1"; } catch (e) { return false; }
+    };
+
+    function translated() {
+      // Chrome／Google 翻譯在 <html> 加 translated-ltr，並把 lang 改成目標語言；
+      // 其他瀏覽器至少會改 lang，或在文字外包 <font>（Google）、加 _msttexthash（Edge）。
+      return page.classList.contains("translated-ltr") ||
+        page.classList.contains("translated-rtl") ||
+        page.lang.toLowerCase() !== QQ.i18n.htmlLang().toLowerCase() ||
+        !!document.querySelector("body font, [_msttexthash]");
+    }
+
+    // 翻譯的目標語言是中文就建議中文，否則建議英文；跟目前語言相同就沒什麼好建議（例如繁轉簡）
+    function suggestion() {
+      let target = page.lang.toLowerCase();
+      if (target === QQ.i18n.htmlLang().toLowerCase()) {
+        // Google 翻譯會把 lang 改成目標語言，lang 跟網站一致就表示已經是使用者要的語言
+        if (/\btranslated-(ltr|rtl)\b/.test(page.className)) return null;
+        // 其他翻譯沒改 lang、看不出目標語言時，多半是翻成瀏覽器的介面語言
+        target = String(navigator.language || "").toLowerCase();
+      }
+      const next = target.startsWith("zh") ? "zh" : "en";
+      return next === QQ.i18n.getLang() ? null : next;
+    }
+
+    function hide() {
+      if (banner) banner.remove();
+      banner = null;
+    }
+
+    // 使用者已經處理過（切換或關閉），這個分頁就不再提醒
+    function dismiss() {
+      try { sessionStorage.setItem(CLOSED, "1"); } catch (e) { /* 存不進去就只關這次 */ }
+      hide();
+    }
+
+    function show(next) {
+      if (banner && banner.dataset.lang === next) return;
+      hide();
+      const text = QQ.i18n.strings[next];
+      banner = el("div", "translate-hint notranslate");
+      banner.translate = false;
+      banner.lang = next === "zh" ? "zh-Hant-TW" : "en";
+      banner.dataset.lang = next;
+      banner.setAttribute("role", "status");
+      const go = el("button", "btn btn-primary translate-go", text["tr.switch"]);
+      go.type = "button";
+      go.addEventListener("click", () => {
+        QQ.i18n.setLang(next);
+        dismiss();
+      });
+      const close = el("button", "tool translate-close");
+      close.type = "button";
+      close.setAttribute("aria-label", text["tr.close"]);
+      close.append(icon("cross"));
+      close.addEventListener("click", dismiss);
+      banner.append(el("p", "", text["tr.body"]), go, close);
+      document.body.prepend(banner);
+    }
+
+    function check() {
+      timer = 0;
+      if (closed()) return hide();
+      const next = translated() ? suggestion() : null;
+      if (next) show(next);
+      else hide();
+    }
+
+    // 翻譯是在載入後才開始，所以持續觀察；用計時器合併，遊戲中頻繁更新也不會一直檢查
+    const schedule = () => {
+      if (!timer) timer = setTimeout(check, 400);
+    };
+    new MutationObserver((records) => {
+      if (!records.every((r) => banner && banner.contains(r.target))) schedule();
+    }).observe(page, { attributes: true, attributeFilter: ["class", "lang"], childList: true, subtree: true });
+    QQ.i18n.onChange(schedule);
+    schedule();
+  }
 
   // 按上一頁從快取返回時重新載入，讓語言、音效與成績保持最新
   window.addEventListener("pageshow", (event) => {

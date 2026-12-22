@@ -9,8 +9,20 @@
     highScores: "highScores", // 沿用舊版的 key，保留既有紀錄
     game: "qq.game", // 進行中的個人遊戲，放在 sessionStorage：只屬於這個分頁
   };
-  const DEFAULTS = { name: "", revealSeconds: 10, answerSeconds: 15, cards: true, sound: true, reactions: true, lang: "zh", category: "all" };
   const LANGS = ["zh", "en"];
+  // 第一次來、還沒選過語言時，照瀏覽器的偏好語言決定：清單裡先出現中文就用中文，否則用英文。
+  // 看不懂中文的人一進來就是英文，瀏覽器也就不會跳出翻譯。
+  function browserLang() {
+    const nav = root.navigator;
+    const list = nav ? (nav.languages && nav.languages.length ? nav.languages : [nav.language]) : [];
+    for (const tag of list) {
+      const code = String(tag || "").toLowerCase();
+      if (code.startsWith("zh")) return "zh";
+      if (code.startsWith("en")) return "en";
+    }
+    return list.some(Boolean) ? "en" : "zh";
+  }
+  const DEFAULTS = { name: "", revealSeconds: 10, answerSeconds: 15, cards: true, sound: true, reactions: true, lang: browserLang(), category: "all" };
   const CATEGORIES = ["all", "general", "science", "geography", "history", "animals"];
   const MAX_NAME_LENGTH = 12;
   const MAX_HIGH_SCORES = 10;

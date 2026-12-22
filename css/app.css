@@ -1164,6 +1164,47 @@ label.field {
   transition: opacity 0.15s;
 }
 
+/* 偵測到瀏覽器翻譯時，頁面最上方的語言提醒 */
+.translate-hint {
+  width: 100%;
+  max-width: 640px;
+  margin: 8px auto 0;
+  padding: 8px 4px 12px 16px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 4px 8px;
+  border-radius: var(--radius);
+  background: var(--tint);
+  color: var(--on-tint);
+  font-weight: 700;
+}
+
+.translate-hint p {
+  margin: 0;
+}
+
+.translate-hint .translate-go {
+  grid-column: 1;
+  justify-self: start;
+  min-height: 44px;
+  padding-block: 6px;
+  font-size: 1rem;
+}
+
+.translate-hint .translate-close {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: start;
+  color: inherit;
+}
+
+@media (max-width: 672px) {
+  .translate-hint {
+    width: calc(100% - 16px);
+  }
+}
+
 /* 遊戲中放上方返回鈕與語言鈕之間，不蓋住選項和下一題 */
 .toast-top {
   top: 8px;

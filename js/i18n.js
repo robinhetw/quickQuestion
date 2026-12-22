@@ -325,7 +325,10 @@
       "duel.err.version-mismatch": "兩支手機的遊戲版本不同，請都重新整理頁面。",
       "foot.source": "部分題目來自 ",
       "foot.licence": "，採 ",
-      "foot.adapted": " 授權，經翻譯與改作；其餘為原創，授權相同。"
+      "foot.adapted": " 授權，經翻譯與改作；其餘為原創，授權相同。",
+      "tr.body": "這個遊戲本身就有中文版，不必用瀏覽器翻譯。",
+      "tr.switch": "切換成中文",
+      "tr.close": "關閉提醒"
     },
     en: {
       "app.logo1": "Quick",
@@ -648,7 +651,10 @@
       "duel.err.version-mismatch": "The two phones have different versions of the game. Reload the page on both.",
       "foot.source": "Some questions from ",
       "foot.licence": ", used under ",
-      "foot.adapted": ", translated and adapted. The rest are original, under the same licence."
+      "foot.adapted": ", translated and adapted. The rest are original, under the same licence.",
+      "tr.body": "This game has a built-in English version, so you don't need your browser's translation.",
+      "tr.switch": "Switch to English",
+      "tr.close": "Dismiss"
     }
   };
 
@@ -682,6 +688,7 @@
     t,
     pick: (text) => text[lang],
     getLang: () => lang,
+    htmlLang: () => HTML_LANG[lang],
     // 回傳是否存進設定；存不進去時，目前頁面仍會切換
     setLang(next) {
       if (next === lang || !strings[next]) return false;
