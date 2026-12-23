@@ -225,6 +225,10 @@ label {
   text-align: center;
 }
 
+.foot-copy {
+  margin: 4px 0 0;
+}
+
 /* 按鈕 */
 .btn {
   min-height: 56px;
@@ -375,13 +379,53 @@ label {
   grid-column: 1 / -1;
 }
 
-/* 分類緊跟著個人遊戲，和雙人遊戲隔開 */
+/* 練習與雙人遊戲並排在計時挑戰下面 */
+.menu .btn-mode {
+  min-height: 64px;
+  padding-inline: 12px;
+  font-size: 1.1875rem;
+  text-align: center;
+}
+
+/* 分類放在模式按鈕上方，所有模式都用它 */
+.topic-field {
+  grid-column: 1 / -1;
+  margin-bottom: 4px;
+}
+
+.topic-hint {
+  margin-top: 6px;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
 .topic {
   position: relative;
-  grid-column: 1 / -1;
-  margin-bottom: 12px;
   display: flex;
   align-items: center;
+}
+
+/* 首頁的紀錄摘要：玩過第一局才出現，點了到紀錄頁的統計 */
+.summary-strip {
+  align-self: center;
+  max-width: 100%;
+  padding: 11px 18px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+  text-wrap: balance;
+}
+
+@media (hover: hover) {
+  .summary-strip:hover {
+    border-color: var(--line-strong);
+  }
 }
 
 .topic span {
@@ -476,6 +520,61 @@ label {
   background: var(--link);
   transform: translateX(calc((var(--done, 0) - 1) * 100%));
   transition: transform 0.3s ease-out;
+}
+
+/* 計時挑戰的倒數：計時條由 js 每 100ms 更新，剩 5 秒變紅。減少動態時只留秒數 */
+.clock {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: -6px 0 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.clock-track {
+  flex: 1;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--line);
+}
+
+.clock-track::before {
+  content: "";
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--good); /* 和上面藍色的題數進度條區分 */
+  transform: scaleX(var(--left, 1));
+  transform-origin: left;
+  transition: transform 0.1s linear;
+}
+
+.clock-text {
+  flex: none;
+  min-width: 3.5em;
+  text-align: end;
+}
+
+.clock[data-low="true"] .clock-track::before {
+  background: var(--bad);
+}
+
+.clock[data-low="true"] .clock-text {
+  color: var(--bad);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .clock-track {
+    display: none;
+  }
+  .clock {
+    justify-content: center;
+  }
+  .clock-text {
+    text-align: center;
+  }
 }
 
 .bubble-category {
@@ -691,6 +790,63 @@ label {
   color: var(--bad);
 }
 
+/* 自動下一題的倒數：進度條由滿到空，秒數文字由 js 更新。暫停時進度條停住 */
+.auto {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: -2px;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.auto-track {
+  flex: 1;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--line);
+}
+
+.auto-track::before {
+  content: "";
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--primary);
+  transform-origin: left;
+}
+
+.auto-track.run::before {
+  animation: drain 3s linear forwards;
+}
+
+.auto.paused .auto-track::before {
+  animation-play-state: paused;
+  background: var(--line-strong);
+}
+
+.auto-text {
+  flex: none;
+}
+
+@keyframes drain {
+  to {
+    transform: scaleX(0);
+  }
+}
+
+/* 減少動態：不放會動的進度條，只留每秒更新的文字 */
+@media (prefers-reduced-motion: reduce) {
+  .auto-track {
+    display: none;
+  }
+  .auto {
+    justify-content: center;
+  }
+}
+
 .dialog {
   width: min(400px, calc(100% - 32px));
   padding: 24px;
@@ -777,6 +933,21 @@ label {
   grid-template-columns: 1fr 1fr;
   margin-top: 16px;
   text-align: center;
+}
+
+.stats-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.stats-3 dd {
+  font-size: 1.25rem;
+}
+
+.summary-mode {
+  margin-top: 2px;
+  color: var(--on-primary-soft);
+  font-size: 0.9375rem;
+  font-weight: 700;
 }
 
 .stats div + div {
@@ -973,6 +1144,251 @@ label {
 
 .score-row.mine .score-rank {
   color: inherit;
+}
+
+/* 紀錄頁的分頁 */
+.tabs {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border: 2px solid var(--line-strong);
+  border-radius: var(--radius);
+}
+
+.tab {
+  min-height: 48px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tab[aria-selected="true"] {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.tab-panel {
+  margin-top: 12px;
+  border-radius: var(--radius);
+}
+
+.tab-panel > .page-sub {
+  margin-top: 0;
+}
+
+.tab-panel .blank {
+  padding-block: 32px 8px;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.tiles-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.tile {
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  text-align: center;
+}
+
+.tile-wide {
+  grid-column: 1 / -1;
+}
+
+.tile dt {
+  color: var(--ink-soft);
+  font-size: 0.9375rem;
+}
+
+.tile-value {
+  font-size: 1.625rem;
+  font-weight: 800;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+.tile-detail {
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+
+/* 排行榜下方的舊版（不限時）紀錄，預設收起 */
+.legacy {
+  margin-top: 24px;
+}
+
+.legacy summary {
+  min-height: 44px;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--link);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.legacy summary::-webkit-details-marker {
+  display: none;
+}
+
+.legacy summary::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  margin-inline-start: 10px;
+  border: solid currentColor;
+  border-width: 0 2.5px 2.5px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.legacy[open] summary::after {
+  transform: translateY(2px) rotate(-135deg);
+}
+
+.legacy .scores {
+  margin-top: 12px;
+}
+
+.rec-note {
+  margin-top: 12px;
+  color: var(--ink-soft);
+  text-align: center;
+}
+
+.rec-heading {
+  margin: 24px 0 8px;
+  font-size: 1.125rem;
+}
+
+.cat-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cat-row {
+  padding-block: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.cat-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-weight: 700;
+}
+
+.cat-value {
+  font-variant-numeric: tabular-nums;
+}
+
+.cat-bar {
+  margin-top: 6px;
+  display: block;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--tint);
+}
+
+.cat-bar::before {
+  content: "";
+  display: block;
+  width: calc(var(--ratio, 0) * 100%);
+  height: 100%;
+  border-radius: inherit;
+  background: var(--primary);
+}
+
+.cat-detail {
+  margin-top: 4px;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+
+.duel-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.duel-row {
+  min-height: 56px;
+  padding: 8px 4px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.duel-outcome {
+  flex: none;
+  min-width: 3.2em;
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 0.875rem;
+  font-weight: 800;
+  text-align: center;
+}
+
+.duel-row[data-outcome="win"] .duel-outcome {
+  background: var(--good-bg);
+  color: var(--good);
+}
+
+.duel-row[data-outcome="loss"] .duel-outcome {
+  background: var(--bad-bg);
+  color: var(--bad);
+}
+
+.duel-row[data-outcome="draw"] .duel-outcome {
+  background: var(--tint);
+  color: var(--on-tint);
+}
+
+.duel-who {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+}
+
+.duel-name {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.duel-tag {
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 99px;
+  font-size: 0.8125rem;
+}
+
+.duel-date {
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+
+.duel-score {
+  flex: none;
+  font-size: 1.125rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }
 
 /* 設定 */
@@ -1363,13 +1779,64 @@ label.field {
   }
 }
 
-/* 小手機的首頁：縮小標題，讓所有按鈕都在第一個畫面 */
+/* 矮螢幕的手機（iPhone SE 375×667、360×640）：縮小標題與間距，
+   連同紀錄摘要，「紀錄」「設定」都在第一個畫面；按鈕仍至少 44px 高 */
 @media (max-height: 700px) and (max-width: 699px) {
+  [data-page="home"] .top {
+    padding-block: 2px;
+  }
   .home {
-    gap: 16px;
+    gap: 14px;
+    padding-bottom: 12px;
   }
   .logo {
-    font-size: 3.25rem;
+    font-size: 3rem;
+  }
+  .summary-strip {
+    padding: 12px 14px; /* 單行時仍保持 44px 以上的點擊高度 */
+    font-size: 0.875rem;
+    line-height: 1.35;
+  }
+  .lead {
+    margin-top: 0;
+    font-size: 0.9375rem;
+    line-height: 1.45;
+  }
+  .menu {
+    gap: 8px;
+  }
+  .topic-field {
+    margin-bottom: 0;
+  }
+  .topic-hint {
+    margin-top: 2px;
+    font-size: 0.8125rem;
+  }
+  .topic select {
+    min-height: 48px;
+  }
+  .menu .btn {
+    min-height: 48px;
+    padding-block: 8px;
+  }
+  .menu .btn-large {
+    min-height: 60px;
+    font-size: 1.25rem;
+  }
+  .menu .btn-mode {
+    min-height: 52px;
+    font-size: 1.0625rem;
+  }
+}
+
+/* 更矮的螢幕（320×568 等）：標題再小一點 */
+@media (max-height: 600px) and (max-width: 699px) {
+  .logo {
+    font-size: 2.125rem;
+  }
+  .menu .btn-large,
+  .menu .btn-mode {
+    min-height: 48px;
   }
 }
 

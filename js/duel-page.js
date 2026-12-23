@@ -107,14 +107,19 @@
 
   // ---- 建立與加入 ----
 
+  // 分類和首頁共用：預設帶入上次選的，在這裡改了也會記住
   function setUpCategories() {
+    const saved = QQ.store.getSettings().category;
     $("categories").append(...["all", ...QQ.engine.CATEGORIES].map((category) => {
       const label = el("label", "category");
       const input = el("input");
       input.type = "radio";
       input.name = "category";
       input.value = category;
-      input.checked = category === "all";
+      input.checked = category === saved;
+      input.addEventListener("change", () => {
+        if (input.checked) QQ.store.saveSettings({ category });
+      });
       label.append(input, el("span"));
       return label;
     }));
@@ -216,6 +221,7 @@
     if (closedReason === "replaced") {
       showStopped("duel.stop.replaced", "duel.stop.replacedBody", resumeRoom);
     } else if (isOver) {
+      recordResult();
       showScreen("end"); // 房主先離開時房間會關閉，成績仍然留在畫面上
       QQ.duelEnd.render(view);
     } else if (status === "closed") {
@@ -231,6 +237,40 @@
     renderLeaveBody();
     renderBanner();
     if (screen === "play" || screen === "end") QQ.duelReactions.show(room, view);
+  }
+
+  // 打完一局記到紀錄頁的戰績，雙方各記自己的角度。onView 每次更新都會進來，
+  // 重新整理也會回到結算畫面，所以用「房號：第幾局：第一題」當識別，store 記過就不再記。
+  function recordResult() {
+    const { winner, reason, players } = view.game.summary;
+    const { seat } = view;
+    saveDuel({
+      me: players[seat].score,
+      them: players[rivalOf(seat)].score,
+      outcome: reason === "draw" ? "draw" : winner === seat ? "win" : "loss",
+      forfeit: reason === "forfeit",
+    });
+  }
+
+  // 對戰中自己按離開＝認輸。離開後房間關閉、不會再進 recordResult，所以先在這裡記一場棄權敗。
+  // 用同一個識別，之後就算又收到結算畫面也不會重記或改記。
+  function recordQuit() {
+    const { players } = view.game.state;
+    const { seat } = view;
+    saveDuel({ me: players[seat].score, them: players[rivalOf(seat)].score, outcome: "loss", forfeit: true });
+  }
+
+  function saveDuel(result) {
+    const { game, seat, code } = view;
+    const rival = rivalOf(seat);
+    const rivalPlayer = view.players[rival];
+    const firstQuestion = (game.state.questions[0] || {}).id || "";
+    QQ.store.recordDuel({
+      key: `${code}:${game.id}:${firstQuestion}`,
+      opponent: rivalPlayer && rivalPlayer.name !== rival.toUpperCase() ? rivalPlayer.name : "",
+      opponentSeat: rival,
+      ...result,
+    });
   }
 
   // ---- 等待開始 ----
@@ -330,7 +370,12 @@
     if (view) onView(view); // 恢復按鈕狀態
   }
 
-  const startGame = () => room.start({ bank: QQ.engine.bankFor(QQ.questions, view.settings.category), seenIds: QQ.store.getSeen() });
+  // 分類的題目不夠一局（10 題）時不開始，提示換分類；加賽題不夠只會少加賽
+  function startGame() {
+    const bank = QQ.engine.bankFor(QQ.questions || [], view.settings.category);
+    if (bank.length < QQ.engine.QUESTIONS_PER_GAME) return Promise.reject({ code: "few-questions" });
+    return room.start({ bank, seenIds: QQ.store.getSeen() });
+  }
 
   async function copyLink(link) {
     try {
@@ -419,6 +464,7 @@
   $("leaveNo").addEventListener("click", () => $("leaveDialog").close());
   $("leaveYes").addEventListener("click", async () => {
     $("leaveDialog").close();
+    if (view && view.status === "playing") recordQuit(); // 在大廳離開或已打完都不記
     await leaveRoom();
     showScreen("menu");
   });

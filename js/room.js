@@ -40,7 +40,8 @@
 
   const TIMESTAMP = { ".sv": "timestamp" }; // Firebase 會換成伺服器時間
   const MODES = ["sync", "buzz"];
-  const CATEGORIES = ["all", "general", "science", "geography", "history", "animals"]; // 與 database.rules.json 一致
+  // 與 database.rules.json 一致（新增分類時，Firebase console 的安全規則也要允許，否則建立房間會被拒絕）
+  const CATEGORIES = ["all", "taiwan", "general", "science", "geography", "history", "animals"];
   const REACTION_COUNT = 6;
   const REACTION_INTERVAL_MS = 1000; // 規則放寬到 800，容許網路快慢不一
   const PRESS_WINDOW_MS = 1500; // 碰到選項到放開送出，最多可以往前算多久
@@ -210,8 +211,14 @@
     const { uid } = await backend.connect();
 
     // 沒有伺服器幫忙清理，所以開新房前先刪掉自己上次留下的房間。
+    // 只刪自己當房主（p1）的房間：上次若是房客，那間房是別人的，只要忘掉房號（openRoom 會換成新房號）。
+    // 讀不到（離線、逾時、被拒）時寧可不刪，反正房間會過期。
     const previous = normalizeCode(storage.get());
-    if (previous) await withTimeout(backend, backend.set(roomPath(previous), null)).catch(() => {});
+    if (previous) {
+      const seat = await findMySeat(backend, previous, uid).catch(() => null);
+      if (seat === "p1") await withTimeout(backend, backend.set(roomPath(previous), null)).catch(() => {});
+      else storage.set(null);
+    }
 
     const tab = randomId();
     const version = pageVersion();

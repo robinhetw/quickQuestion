@@ -165,6 +165,9 @@
     externalLink("CC BY-SA 4.0", "https://creativecommons.org/licenses/by-sa/4.0/"),
     label("foot.adapted")
   );
+  const copyright = el("p", "foot-copy");
+  copyright.dataset.i18n = "foot.copyright";
+  document.querySelector(".foot").append(copyright);
   QQ.i18n.apply();
   watchTranslation();
   // 在外框裡時，讓外框的分頁標題、語言跟著這一頁

@@ -1,17 +1,17 @@
 <!DOCTYPE html>
 <html lang="zh-Hant-TW" data-page="highscores" data-music="lobby">
   <head>
-    <script src="js/frame.js?v=4"></script>
+    <script src="js/frame.js?v=8"></script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#f3f6ff" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#0c1328" media="(prefers-color-scheme: dark)" />
-    <title>排行榜｜快問快答</title>
+    <title>紀錄｜快問快答</title>
     <meta name="apple-mobile-web-app-title" content="快問快答" />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" type="image/png" sizes="48x48" href="images/favicon.png" />
     <link rel="apple-touch-icon" href="images/apple-touch-icon.png" />
-    <link rel="stylesheet" href="css/app.css?v=4" />
+    <link rel="stylesheet" href="css/app.css?v=8" />
   </head>
   <body>
     <header class="top">
@@ -20,22 +20,63 @@
     <main class="page">
       <h1 data-i18n="hs.heading"></h1>
       <p class="page-sub" data-i18n="hs.sub"></p>
-      <p id="message" class="message" role="status" hidden></p>
-      <ol id="list" class="scores" hidden></ol>
-      <section id="empty" class="blank" hidden>
-        <h2 data-i18n="hs.empty"></h2>
-        <p data-i18n="hs.emptyBody"></p>
+      <div class="tabs" role="tablist" data-i18n-label="rec.tabs">
+        <button id="tab-board" class="tab" type="button" role="tab" aria-controls="panel-board" data-tab="board" data-i18n="rec.tab.board"></button>
+        <button id="tab-stats" class="tab" type="button" role="tab" aria-controls="panel-stats" data-tab="stats" data-i18n="rec.tab.stats"></button>
+        <button id="tab-duel" class="tab" type="button" role="tab" aria-controls="panel-duel" data-tab="duel" data-i18n="rec.tab.duel"></button>
+      </div>
+
+      <section id="panel-board" class="tab-panel" role="tabpanel" aria-labelledby="tab-board" tabindex="0">
+        <p class="page-sub" data-i18n="hs.boardSub"></p>
+        <p id="message" class="message" role="status" hidden></p>
+        <ol id="list" class="scores" hidden></ol>
+        <div id="empty" class="blank" hidden>
+          <h2 data-i18n="hs.empty"></h2>
+          <p data-i18n="hs.emptyBody"></p>
+        </div>
+        <details id="legacy" class="legacy" hidden>
+          <summary data-i18n="hs.legacy"></summary>
+          <p class="rec-note" data-i18n="hs.legacyNote"></p>
+          <ol id="legacyList" class="scores"></ol>
+        </details>
       </section>
+
+      <section id="panel-stats" class="tab-panel" role="tabpanel" aria-labelledby="tab-stats" tabindex="0" hidden>
+        <div id="statsEmpty" class="blank" hidden>
+          <h2 data-i18n="rec.statsEmpty"></h2>
+          <p data-i18n="rec.statsEmptyBody"></p>
+        </div>
+        <div id="statsBody" hidden>
+          <dl id="tiles" class="tiles"></dl>
+          <p id="soloNone" class="rec-note" data-i18n="rec.soloNone" hidden></p>
+          <h2 class="rec-heading" data-i18n="rec.byCat"></h2>
+          <ul id="catList" class="cat-list"></ul>
+        </div>
+      </section>
+
+      <section id="panel-duel" class="tab-panel" role="tabpanel" aria-labelledby="tab-duel" tabindex="0" hidden>
+        <div id="duelEmpty" class="blank" hidden>
+          <h2 data-i18n="rec.duelEmpty"></h2>
+          <p data-i18n="rec.duelEmptyBody"></p>
+          <a class="btn btn-tonal" href="duel.html" data-i18n="home.duo"></a>
+        </div>
+        <div id="duelBody" hidden>
+          <dl id="wld" class="tiles tiles-3"></dl>
+          <h2 class="rec-heading" data-i18n="rec.recent"></h2>
+          <ol id="duelList" class="duel-list"></ol>
+        </div>
+      </section>
+
       <div class="actions">
-        <a class="btn btn-primary" href="game.html" data-i18n="end.start"></a>
+        <a class="btn btn-primary" href="game.html?mode=timed" data-i18n="end.playTimed"></a>
         <a class="btn" href="home.html" data-i18n="top.home"></a>
       </div>
     </main>
     <footer class="foot"></footer>
-    <script src="js/store.js?v=4"></script>
-    <script src="js/i18n.js?v=4"></script>
-    <script src="js/audio.js?v=4"></script>
-    <script src="js/ui.js?v=4"></script>
-    <script src="js/highscores.js?v=4"></script>
+    <script src="js/store.js?v=8"></script>
+    <script src="js/i18n.js?v=8"></script>
+    <script src="js/audio.js?v=8"></script>
+    <script src="js/ui.js?v=8"></script>
+    <script src="js/highscores.js?v=8"></script>
   </body>
 </html>

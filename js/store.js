@@ -6,8 +6,10 @@
     settings: "qq.settings",
     seen: "qq.seen",
     lastResult: "qq.lastResult",
-    highScores: "highScores", // 沿用舊版的 key，保留既有紀錄
+    highScores: "highScores", // 舊版（不限時、滿分 100）的排行榜。練習模式不再寫入，紀錄頁唯讀顯示
+    timedScores: "qq.timedScores", // 計時挑戰的排行榜（滿分 1500）
     game: "qq.game", // 進行中的個人遊戲，放在 sessionStorage：只屬於這個分頁
+    stats: "qq.stats", // 紀錄頁：個人統計、雙人戰績、每日連續
   };
   const LANGS = ["zh", "en"];
   // 第一次來、還沒選過語言時，照瀏覽器的偏好語言決定：清單裡先出現中文就用中文，否則用英文。
@@ -22,12 +24,14 @@
     }
     return list.some(Boolean) ? "en" : "zh";
   }
-  const DEFAULTS = { name: "", revealSeconds: 10, answerSeconds: 15, cards: true, sound: true, music: true, musicVolume: 50, reactions: true, lang: browserLang(), category: "all" };
-  const CATEGORIES = ["all", "general", "science", "geography", "history", "animals"];
+  const DEFAULTS = { name: "", revealSeconds: 10, answerSeconds: 15, cards: true, autoNext: true, sound: true, music: true, musicVolume: 50, reactions: true, lang: browserLang(), category: "all" };
+  const CATEGORIES = ["all", "taiwan", "general", "science", "geography", "history", "animals"];
   const MAX_NAME_LENGTH = 12;
   const MAX_HIGH_SCORES = 10;
   const POINTS = 10;
   const MAX_SCORE = 100;
+  const MAX_TIMED_SCORE = 1500; // 10 題 × 最高 150 分（與 engine.MAX_TIMED_SCORE 相同）
+  const TIME_LIMIT_MS = 15000;
 
   // 瀏覽器停用儲存時，連讀取 root.localStorage 都可能拋錯，所以放在 try 內。
   function read(key, area = "localStorage") {
@@ -96,6 +100,7 @@
       revealSeconds: cleanSeconds(source.revealSeconds, 3, 30, base.revealSeconds),
       answerSeconds: cleanSeconds(source.answerSeconds, 5, 60, base.answerSeconds),
       cards: bool("cards"),
+      autoNext: bool("autoNext"),
       sound: bool("sound"),
       music: bool("music"),
       musicVolume: cleanSeconds(source.musicVolume, 0, 100, base.musicVolume), // 0–100，取整並限制範圍
@@ -134,15 +139,34 @@
     return isIntegerIn(value, 0, MAX_SCORE) && value % POINTS === 0;
   }
 
+  function isTimedScore(value) {
+    return isIntegerIn(value, 0, MAX_TIMED_SCORE);
+  }
+
   function isHistoryEntry(entry) {
     return isObject(entry) && typeof entry.questionId === "string" &&
       isIntegerIn(entry.chosenAnswerIndex, 0, 3) && typeof entry.correct === "boolean";
   }
 
+  // 計時挑戰：多了用掉的毫秒數與這題分數；時間到的 chosenAnswerIndex 是 null
+  function isTimedEntry(entry) {
+    if (!isObject(entry) || typeof entry.questionId !== "string" || typeof entry.correct !== "boolean") return false;
+    if (!isIntegerIn(entry.ms, 0, TIME_LIMIT_MS) || !isIntegerIn(entry.points, 0, 150)) return false;
+    if (entry.timedOut === true) return entry.chosenAnswerIndex === null && !entry.correct && entry.points === 0;
+    return entry.timedOut === false && isIntegerIn(entry.chosenAnswerIndex, 0, 3) && (entry.correct || entry.points === 0);
+  }
+
   function getLastResult() {
     const result = read(KEYS.lastResult);
-    const valid = isObject(result) && isScore(result.score) &&
-      Array.isArray(result.history) && result.history.length > 0 && result.history.every(isHistoryEntry) &&
+    const timed = isObject(result) && result.mode === "timed";
+    const history = isObject(result) && Array.isArray(result.history) ? result.history : [];
+    const validScore = timed
+      ? isTimedScore(result.score) && history.every(isTimedEntry) &&
+        history.reduce((sum, entry) => sum + entry.points, 0) === result.score
+      : isObject(result) && (result.mode === undefined || result.mode === "practice") && isScore(result.score) &&
+        history.every(isHistoryEntry);
+    const valid = validScore &&
+      history.length > 0 &&
       result.total === result.history.length &&
       isIntegerIn(result.correctCount, 0, result.total) &&
       isIntegerIn(result.bestStreak, 0, result.correctCount) &&
@@ -156,8 +180,10 @@
   }
 
   // 內容由 engine.restoreSolo 檢查
-  const getGame = () => read(KEYS.game, "sessionStorage");
-  const setGame = (game) => write(KEYS.game, game, "sessionStorage");
+  // 練習與計時挑戰各有一格，開一種模式不會蓋掉另一種模式還沒打完的那局
+  const gameKey = (mode) => (mode === "timed" ? KEYS.game + ".timed" : KEYS.game);
+  const getGame = (mode) => read(gameKey(mode), "sessionStorage");
+  const setGame = (game, mode) => write(gameKey(mode), game, "sessionStorage");
 
   function cleanCategory(value) {
     return CATEGORIES.includes(value) ? value : "all";
@@ -168,13 +194,14 @@
     return entries.sort((a, b) => b.score - a.score).slice(0, MAX_HIGH_SCORES);
   }
 
-  function getHighScores() {
-    const stored = read(KEYS.highScores);
+  // 兩個排行榜格式相同，只有 key 與分數範圍不同
+  function readBoard(key, valid) {
+    const stored = read(key);
     if (!Array.isArray(stored)) return [];
     const entries = [];
     stored.forEach((item, index) => {
       const score = isObject(item) ? toNumber(item.score) : null;
-      if (!isScore(score)) return;
+      if (!valid(score)) return;
       entries.push({
         id: typeof item.id === "string" && item.id ? item.id : "legacy-" + index,
         name: cleanName(item.name),
@@ -187,10 +214,15 @@
     return rankScores(entries);
   }
 
-  function addHighScore({ name, score, noCard, category }) {
+  // 舊版排行榜（練習模式以前的成績），只讀
+  const getHighScores = () => readBoard(KEYS.highScores, isScore);
+  const getTimedScores = () => readBoard(KEYS.timedScores, isTimedScore);
+
+  // 存進計時挑戰排行榜。回傳 { id, rank }；沒進前 10 名或寫入失敗時 rank 是 null
+  function addTimedScore({ name, score, noCard, category }) {
     const id = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
     const value = toNumber(score);
-    if (!isScore(value)) return { id, rank: null };
+    if (!isTimedScore(value)) return { id, rank: null };
 
     const entry = {
       id,
@@ -200,10 +232,141 @@
       category: cleanCategory(category),
       date: new Date().toISOString(),
     };
-    const ranked = rankScores(getHighScores().concat(entry));
+    const ranked = rankScores(getTimedScores().concat(entry));
     const position = ranked.indexOf(entry);
-    if (position === -1 || !write(KEYS.highScores, ranked)) return { id, rank: null };
+    if (position === -1 || !write(KEYS.timedScores, ranked)) return { id, rank: null };
     return { id, rank: position + 1 };
+  }
+
+  /* ---- 紀錄（qq.stats）：個人統計、雙人戰績、每日連續。格式不對的欄位歸零，不拋錯。 ----
+     {
+       solo: { games, answered, correct, bestStreak, timedBest, categories: { general: { answered, correct }, … }, lastKey },
+       duel: { wins, losses, draws, recent: [{ opponent, opponentSeat, me, them, outcome, forfeit, date }], keys: [] },
+       days: { last: "YYYY-MM-DD"（本地日期）, current, best }
+     }
+     solo 包含練習與計時挑戰；timedBest 是計時挑戰的最高分。solo.lastKey 與 duel.keys 用來避免同一局記兩次。
+     舊資料缺少的分類（例如後來加的 taiwan）或欄位視為 0。 */
+  const STAT_CATEGORIES = CATEGORIES.filter((name) => name !== "all");
+  const OUTCOMES = ["win", "loss", "draw"];
+  const MAX_RECENT_DUELS = 10;
+  const MAX_DUEL_KEYS = 30;
+  const DAY_FORMAT = /^\d{4}-\d{2}-\d{2}$/;
+
+  const count = (value) => (Number.isInteger(value) && value >= 0 ? value : 0);
+  const objectOr = (value) => (isObject(value) ? value : {});
+
+  function cleanTally(input) {
+    const source = objectOr(input);
+    const answered = count(source.answered);
+    return { answered, correct: Math.min(count(source.correct), answered) };
+  }
+
+  function cleanDuelEntry(entry) {
+    if (!isObject(entry) || !OUTCOMES.includes(entry.outcome)) return null;
+    return {
+      opponent: cleanName(entry.opponent), // 空字串代表對手沒填名字，顯示時換成「玩家 1／2」
+      opponentSeat: entry.opponentSeat === "p1" ? "p1" : "p2",
+      me: count(entry.me),
+      them: count(entry.them),
+      outcome: entry.outcome,
+      forfeit: entry.forfeit === true,
+      date: typeof entry.date === "string" ? entry.date : null,
+    };
+  }
+
+  function cleanStats(input) {
+    const source = objectOr(input);
+    const solo = objectOr(source.solo);
+    const duel = objectOr(source.duel);
+    const days = objectOr(source.days);
+    const categories = objectOr(solo.categories);
+    const last = typeof days.last === "string" && DAY_FORMAT.test(days.last) ? days.last : null;
+    const current = last ? count(days.current) : 0;
+    return {
+      solo: {
+        games: count(solo.games),
+        ...cleanTally(solo),
+        bestStreak: count(solo.bestStreak),
+        timedBest: Math.min(count(solo.timedBest), MAX_TIMED_SCORE),
+        categories: Object.fromEntries(STAT_CATEGORIES.map((name) => [name, cleanTally(categories[name])])),
+        lastKey: typeof solo.lastKey === "string" ? solo.lastKey : "",
+      },
+      duel: {
+        wins: count(duel.wins),
+        losses: count(duel.losses),
+        draws: count(duel.draws),
+        recent: (Array.isArray(duel.recent) ? duel.recent : []).map(cleanDuelEntry).filter(Boolean).slice(0, MAX_RECENT_DUELS),
+        keys: cleanIds(duel.keys).slice(-MAX_DUEL_KEYS),
+      },
+      days: { last, current, best: Math.max(count(days.best), current) },
+    };
+  }
+
+  // 本地日曆的日期，例如 "2026-12-23"
+  function dayKey(date) {
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  }
+
+  const yesterdayOf = (date) => dayKey(new Date(date.getFullYear(), date.getMonth(), date.getDate() - 1));
+
+  // 今天完成了一局：同一天只算一次，隔天接著玩加一，中間漏掉一天就從 1 重來
+  function playedOn(days, now) {
+    const today = dayKey(now);
+    if (days.last === today) return;
+    days.current = days.last === yesterdayOf(now) ? days.current + 1 : 1;
+    days.last = today;
+    days.best = Math.max(days.best, days.current);
+  }
+
+  // 目前的連續天數：昨天之前就斷了的算 0（今天還沒玩不算斷）
+  function currentStreak(stats, now = new Date()) {
+    const { last, current } = stats.days;
+    return last === dayKey(now) || last === yesterdayOf(now) ? current : 0;
+  }
+
+  function getStats() {
+    return cleanStats(read(KEYS.stats));
+  }
+
+  const totalGames = (stats) => stats.solo.games + stats.duel.wins + stats.duel.losses + stats.duel.draws;
+
+  // answers：[{ correct, category }]；key 是這一局的識別，相同就不再記。timedScore：計時挑戰的總分（練習不給）。
+  // 回傳是否記下並存進去了。
+  function recordSolo({ answers, bestStreak, key, timedScore }, now = new Date()) {
+    if (!Array.isArray(answers) || answers.length === 0) return false;
+    const stats = getStats();
+    if (key && stats.solo.lastKey === key) return false;
+    const { solo } = stats;
+    solo.games += 1;
+    answers.forEach(({ correct, category }) => {
+      const right = correct === true ? 1 : 0;
+      solo.answered += 1;
+      solo.correct += right;
+      if (STAT_CATEGORIES.includes(category)) {
+        solo.categories[category].answered += 1;
+        solo.categories[category].correct += right;
+      }
+    });
+    solo.bestStreak = Math.max(solo.bestStreak, count(bestStreak));
+    if (isTimedScore(timedScore)) solo.timedBest = Math.max(solo.timedBest, timedScore);
+    solo.lastKey = typeof key === "string" ? key : "";
+    playedOn(stats.days, now);
+    return write(KEYS.stats, stats);
+  }
+
+  // 雙方各記自己的角度。key 已經記過（重新整理、重畫）就不再記。回傳是否記下並存進去了。
+  function recordDuel({ key, opponent, opponentSeat, me, them, outcome, forfeit }, now = new Date()) {
+    if (typeof key !== "string" || !key) return false;
+    const entry = cleanDuelEntry({ opponent, opponentSeat, me, them, outcome, forfeit, date: now.toISOString() });
+    const stats = getStats();
+    if (!entry || stats.duel.keys.includes(key)) return false;
+    const { duel } = stats;
+    duel[{ win: "wins", loss: "losses", draw: "draws" }[entry.outcome]] += 1;
+    duel.recent = [entry].concat(duel.recent).slice(0, MAX_RECENT_DUELS);
+    duel.keys = duel.keys.concat(key).slice(-MAX_DUEL_KEYS);
+    playedOn(stats.days, now);
+    return write(KEYS.stats, stats);
   }
 
   const store = {
@@ -212,7 +375,9 @@
     getSeen, addSeen,
     getLastResult, setLastResult,
     getGame, setGame,
-    getHighScores, addHighScore,
+    getHighScores, getTimedScores, addTimedScore,
+    getStats, recordSolo, recordDuel, currentStreak, totalGames, dayKey,
+    STAT_CATEGORIES, MAX_TIMED_SCORE,
   };
 
   root.QQ = root.QQ || {};

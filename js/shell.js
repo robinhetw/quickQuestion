@@ -12,6 +12,15 @@
     return;
   }
 
+  // 離線遊玩：只在外框註冊 service worker（sw.js）。需要 https（或本機 localhost），file:// 不行。
+  const secure = location.protocol === "https:" || ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+  if ("serviceWorker" in navigator && secure) {
+    window.addEventListener("load", () => {
+      // updateViaCache：每次都向伺服器確認 sw.js 與 js/version.js 有沒有更新
+      navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {});
+    });
+  }
+
   const frame = document.getElementById("app");
   window.QQShell = { sync };
 

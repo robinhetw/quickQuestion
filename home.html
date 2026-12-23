@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-Hant-TW" data-page="home" data-music="lobby">
   <head>
-    <script src="js/frame.js?v=4"></script>
+    <script src="js/frame.js?v=8"></script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#f3f6ff" media="(prefers-color-scheme: light)" />
@@ -19,7 +19,7 @@
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" type="image/png" sizes="48x48" href="images/favicon.png" />
     <link rel="apple-touch-icon" href="images/apple-touch-icon.png" />
-    <link rel="stylesheet" href="css/app.css?v=4" />
+    <link rel="stylesheet" href="css/app.css?v=8" />
   </head>
   <body>
     <header class="top"></header>
@@ -28,31 +28,37 @@
         <span class="logo-q" data-i18n="app.logo1">快問</span>
         <span class="logo-a" data-i18n="app.logo2">快答</span>
       </h1>
-      <p class="lead" data-i18n="home.rule">一局 10 題，不限時間。答對一題得 10&nbsp;分，答錯不扣分。</p>
+      <a id="summary" class="summary-strip" href="highscores.html?tab=stats" hidden></a>
+      <p class="lead" data-i18n="home.rule">計時挑戰每題 15 秒，答得越快分數越高；練習不限時間。</p>
       <nav class="menu">
-        <a class="btn btn-primary btn-large" href="game.html" data-i18n="home.solo">個人遊戲</a>
-        <label class="topic">
-          <span data-i18n="home.category">題目分類</span>
-          <select id="category" autocomplete="off">
-            <option value="all" data-i18n="cat.all">綜合</option>
-            <option value="general" data-i18n="cat.general">一般常識</option>
-            <option value="science" data-i18n="cat.science">科學</option>
-            <option value="geography" data-i18n="cat.geography">地理</option>
-            <option value="history" data-i18n="cat.history">歷史</option>
-            <option value="animals" data-i18n="cat.animals">動物</option>
-          </select>
-        </label>
-        <a class="btn btn-tonal btn-large" href="duel.html" data-i18n="home.duo">雙人遊戲</a>
-        <a class="btn" href="highscores.html" data-i18n="home.scores">排行榜</a>
+        <div class="topic-field">
+          <label class="topic">
+            <span data-i18n="home.category">題目分類</span>
+            <select id="category" autocomplete="off" aria-describedby="categoryHint">
+              <option value="all" data-i18n="cat.all">綜合</option>
+              <option value="taiwan" data-i18n="cat.taiwan">台灣</option>
+              <option value="general" data-i18n="cat.general">一般常識</option>
+              <option value="science" data-i18n="cat.science">科學</option>
+              <option value="geography" data-i18n="cat.geography">地理</option>
+              <option value="history" data-i18n="cat.history">歷史</option>
+              <option value="animals" data-i18n="cat.animals">動物</option>
+            </select>
+          </label>
+          <p id="categoryHint" class="topic-hint" data-i18n="home.categoryHint">所有模式都用這個分類</p>
+        </div>
+        <a class="btn btn-primary btn-large" href="game.html?mode=timed" data-i18n="home.timed">計時挑戰</a>
+        <a class="btn btn-tonal btn-mode" href="game.html?mode=practice" data-i18n="home.practice">練習</a>
+        <a class="btn btn-tonal btn-mode" href="duel.html" data-i18n="home.duo">雙人遊戲</a>
+        <a class="btn" href="highscores.html" data-i18n="home.scores">紀錄</a>
         <a class="btn" href="settings.html" data-i18n="home.settings">設定</a>
       </nav>
     </main>
     <footer class="foot"></footer>
     <p id="toast" class="toast" role="status"></p>
-    <script src="js/store.js?v=4"></script>
-    <script src="js/i18n.js?v=4"></script>
-    <script src="js/audio.js?v=4"></script>
-    <script src="js/ui.js?v=4"></script>
-    <script src="js/home.js?v=4"></script>
+    <script src="js/store.js?v=8"></script>
+    <script src="js/i18n.js?v=8"></script>
+    <script src="js/audio.js?v=8"></script>
+    <script src="js/ui.js?v=8"></script>
+    <script src="js/home.js?v=8"></script>
   </body>
 </html>

@@ -47,7 +47,7 @@
   });
 
   /* 開關 */
-  ["cards", "reactions"].forEach((key) => {
+  ["cards", "autoNext", "reactions"].forEach((key) => {
     const input = $(key);
     input.checked = settings[key];
     input.addEventListener("change", () => {

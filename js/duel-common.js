@@ -26,6 +26,8 @@
 
   // RoomError 的 code 都有對應文字，其餘當作暫時不能用
   function errorKey(error) {
+    // 裝置本身沒有網路時（例如離線開啟的 App），說清楚雙人遊戲需要連線
+    if (error && error.code === "offline" && navigator.onLine === false) return "duel.err.no-network";
     const key = "duel.err." + (error && error.code);
     return QQ.i18n.strings.zh[key] ? key : "duel.err.unavailable";
   }

@@ -1,37 +1,156 @@
-## Welcome to GitHub Pages
+# 快問快答 Quick Quiz
 
-You can use the [editor on GitHub](https://github.com/robinhetw/quickQuestion/edit/master/README.md) to maintain and preview the content for your website in Markdown files.
+一款手機優先的常識問答網頁遊戲，中英文介面，可安裝到主畫面（PWA）。
 
-Whenever you commit to this repository, GitHub Pages will run [Jekyll](https://jekyllrb.com/) to rebuild the pages in your site, from the content in your Markdown files.
+- 線上試玩：<https://robinhetw.github.io/quickQuestion/>
+- 純 HTML／CSS／JavaScript，不需要建置工具；雙人連線使用 Firebase。
 
-### Markdown
+## 遊戲內容
 
-Markdown is a lightweight and easy-to-use syntax for styling your writing. It includes conventions for
+- **計時挑戰**（個人）：一局 10 題、每題 15 秒，答得越快分數越高，有連對加成，成績進排行榜。
+- **練習**（個人）：一局 10 題、不限時間，答對一題 10 分，不列入排行榜。
+- **題目分類**：綜合、台灣、一般常識、科學、地理、歷史、動物；首頁選一次，計時挑戰、練習和雙人遊戲共用。
+- **雙人遊戲**：兩支手機用 6 位數房號（或 QR code、邀請連結）連線對戰，有「同時作答」與「搶答」兩種模式。
+- **紀錄**：計時挑戰排行榜（前 10 名；以前不限時版本的舊排行榜收在下方「練習模式舊紀錄」，只讀）、個人統計（兩種個人模式合計的答對率、各分類表現、最長連對，以及計時挑戰最高分）、雙人戰績（勝／敗／和，含「棄權」標記）、每日連續遊玩天數。完成第一局後，首頁會顯示紀錄摘要。
+- **自動下一題**：計時挑戰與練習公布答案 3 秒後自動繼續。滑鼠停在結果列、用鍵盤把焦點移進結果列、或切換分頁時會暫停；可在「設定」關閉。
+- **離線遊玩**：第一次連線開啟後，個人遊戲、設定與紀錄都能離線使用（service worker）。雙人遊戲需要網路，離線時會顯示提示。
+- **設定**：名字、救援卡開關、音效、背景音樂與音量、自動下一題、語言、雙人遊戲的作答／公布秒數、對戰表情。
 
-```markdown
-Syntax highlighted code block
+## 玩法
 
-# Header 1
-## Header 2
-### Header 3
+### 個人遊戲
 
-- Bulleted
-- List
+每題 4 個選項，答錯不扣分。首頁的「計時挑戰」開 `game.html?mode=timed`，「練習」開 `game.html?mode=practice`（沒有 `mode` 的舊連結也是練習）。
 
-1. Numbered
-2. List
+#### 計時挑戰
 
-**Bold** and _Italic_ and `Code` text
+- 每題 15 秒，畫面上方有倒數條與秒數；剩 5 秒時變紅並滴答（減少動態時只顯示秒數）。
+- 答對得 **50 + round(50 × 剩餘秒數 ÷ 15)** 分，也就是 50–100 分。
+- **連對加成**：含這一題連續答對 3–4 題 ×1.2、5 題以上 ×1.5，四捨五入到整數。用了救援卡的那一題沒有加成，但連對照算。
+- 答錯或時間到：0 分、連對歸零，並公布正解（時間到顯示「時間到！」）。
+- 滿分 10 × 150 = 1500 分。
+- 計時用牆上時鐘：切到別的 App 或分頁時照樣倒數，重新整理後接著同一個截止時間；回來時已經過了就算時間到。
+- 換題卡換來的題目重新計時 15 秒；刪去卡不影響時間。
+- 結算顯示總分、答對題數、最長連對、答對題目的平均用時，可輸入名字存進排行榜。
 
-[Link](url) and ![Image](src)
+#### 練習
+
+- 不限時間，答對得 10 分，滿分 100 分，不列入排行榜（統計照樣累積）。
+
+#### 兩種模式共通
+
+- 救援卡（可在設定關閉），每局各能用一次：
+  - **刪去卡**：刪掉兩個錯誤選項。
+  - **換題卡**：把這一題換成另一題。
+- 救援卡要按兩下才會使用（第一下選取，再按一次確認），避免誤觸。
+- 鍵盤：數字鍵 1–4 作答，Enter 前往下一題，Esc 取消已選取的救援卡。
+
+### 雙人遊戲
+
+一局 10 題，題目分類由房主決定（預設帶入首頁選的分類）。
+
+- **同時作答**：兩人各答一次，答對得 10 分。兩人都答對時，答得較快的人再加 5 分；這一題用了刪去卡的人沒有較快加分。
+- **搶答**：題目出現後倒數 3、2、1 才開放搶答，先搶到的人有 5 秒作答，答對得 10 分；答錯就換對手補答（同樣 5 秒、10 分，不能選已被選過的錯誤選項）。搶答模式每題最多一人答對，沒有較快加分。
+- **第 10 題分數加倍**（包含較快加分）。
+- **加賽**：10 題結束時同分就加賽，最多 3 題，先拉開分數的人獲勝；3 題後仍同分算和局。
+- **救援卡**（房主可關閉），每人每局每種各一次：
+  - 同時作答：刪去卡（刪掉兩個錯誤選項）、加時卡（多 10 秒）、雙倍卡（答對得 20 分）。
+  - 搶答：刪去卡、雙倍卡，搶到題目後才能用。
+  - 雙倍卡不能用在第 10 題（已經加倍）。
+- 作答秒數 5–60 秒（預設 15）、公布答案 3–30 秒（預設 10），在建立房間時設定。
+- 斷線可在 30 秒內回到房間；房主斷線超過 30 秒，房客可以宣告獲勝。對手中途離開或斷線判輸的局，戰績會加上「棄權」標記。
+
+## 資料夾結構
+
+```
+index.html          外框：各頁面在其中的 iframe 切換，背景音樂換頁不中斷
+home.html           首頁
+game.html           個人遊戲
+end.html            個人遊戲結算
+highscores.html     紀錄（排行榜、個人統計、雙人戰績）
+settings.html       設定
+duel.html           雙人遊戲
+sw.js               service worker（離線快取）
+manifest.webmanifest
+css/
+  app.css           共用樣式
+  duel.css          雙人遊戲樣式
+js/
+  version.js        網站版本號（唯一來源）
+  shell.js          外框路由，註冊 service worker
+  frame.js          直接開啟某一頁時轉回外框
+  audio.js          音效與背景音樂
+  i18n.js           中英文字串
+  store.js          localStorage：設定、排行榜（計時挑戰 qq.timedScores；舊版 highScores 只讀）、紀錄 qq.stats
+  ui.js / fx.js     共用介面與動畫
+  questions.js      題庫
+  engine.js         個人遊戲規則（練習與計時挑戰的計分、截止時間）
+  home.js、game.js、end.js、highscores.js、settings.js   各頁面
+  duel.js           雙人遊戲規則（純邏輯）
+  room.js           雙人房間與 Firebase 連線
+  duel-page.js、duel-game.js、duel-end.js、duel-reactions.js、duel-common.js、qr.js   雙人遊戲畫面
+  firebase-config.js  Firebase 網頁設定
+images/             圖示與分享圖
+*.mp3、*.mp4        音效與背景音樂
 ```
 
-For more details see [GitHub Flavored Markdown](https://guides.github.com/features/mastering-markdown/).
+根目錄的 `game.js`、`end.js`、`highscores.js`、`app.css`、`game.css`、`highscores.css`、`questions.json`、`quickQuestion-master.zip`，以及 `quickQuestion/` 資料夾，是舊版留下的檔案，目前網站沒有使用。
 
-### Jekyll Themes
+## 在本機執行
 
-Your Pages site will use the layout and styles from the Jekyll theme you have selected in your [repository settings](https://github.com/robinhetw/quickQuestion/settings). The name of this theme is saved in the Jekyll `_config.yml` configuration file.
+需要透過任何靜態網頁伺服器開啟，例如在專案資料夾執行：
 
-### Support or Contact
+```bash
+npx http-server -p 8080
+# 或
+python -m http.server 8080
+```
 
-Having trouble with Pages? Check out our [documentation](https://help.github.com/categories/github-pages-basics/) or [contact support](https://github.com/contact) and we’ll help you sort it out.
+然後開啟 <http://localhost:8080/>。
+
+直接用 `file://` 開啟 HTML 時有以下限制：不會套用外框（換頁時音樂會中斷）、不會註冊 service worker（不能離線）、音效改用 `<audio>` 播放，雙人連線也可能無法使用。
+
+## 部署到 GitHub Pages
+
+1. 把專案推到 GitHub。
+2. 在 repository 的 **Settings → Pages** 選擇要發布的 branch 與根目錄（`/`）。
+3. 發布後網址為 `https://<帳號>.github.io/<repository>/`。
+
+網站只用相對路徑，放在子目錄也能運作。service worker 需要 https，GitHub Pages 已提供。
+
+## Firebase 設定（雙人遊戲）
+
+雙人遊戲使用 Firebase **Realtime Database** 與 **匿名登入（Anonymous Authentication）**。
+
+> 分類清單（`js/room.js` 的 `CATEGORIES`）要和安全規則允許的分類值一致。新增「台灣」（`taiwan`）後，安全規則也要允許這個值，否則用台灣分類建立房間會被拒絕。所選分類的題目少於 10 題時，房主按開始會提示換分類。
+
+1. 在 [Firebase console](https://console.firebase.google.com/) 建立專案，新增網頁應用程式。
+2. 啟用 Authentication 的「匿名」登入方式。
+3. 建立 Realtime Database。
+4. 把網頁應用程式的設定（`apiKey`、`authDomain`、`databaseURL`、`projectId` 等）填入 `js/firebase-config.js`。這些值本來就會公開給每個訪客，不是密碼。
+5. 在 Firebase console 設定 Realtime Database 的**安全規則**。真正保護資料的是安全規則；規則檔不在這個 repository 裡，請在 console 設定與維護。
+
+`apiKey` 或 `databaseURL` 留空時，雙人遊戲會顯示「還沒開放」，個人遊戲不受影響。Firebase SDK 只有在玩家進入雙人遊戲時才從 gstatic 下載（帶 SRI 驗證）。
+
+## 版本規則
+
+每次發布前：
+
+1. 把 `js/version.js` 的版本號加一。
+2. 把所有頁面（`index.html`、`home.html`、`game.html`、`end.html`、`highscores.html`、`settings.html`、`duel.html`）裡的 `?v=` 改成相同的數字。
+
+`sw.js` 會用 `importScripts` 讀取 `js/version.js` 的版本號，快取名稱（`qq-v版本`）與預先快取的 `?v=` 網址會自動跟著換，不需要另外修改；瀏覽器發現 `version.js` 變了就會安裝新的 service worker，並刪除舊快取。
+
+新增或刪除頁面、js、css、圖片或音效時，要同步修改 `sw.js` 裡的檔案清單（`PAGES`、`VERSIONED`、`PLAIN`），否則該檔案不會被預先快取（清單中的檔案不存在時，service worker 會安裝失敗）。
+
+雙人遊戲會比對兩支手機的版本號，版本不同時會提示較舊的一方重新整理。
+
+## 題庫與授權
+
+- 部分題目來自 [Open Trivia Database](https://opentdb.com)，經挑選、翻譯與改作，採 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 授權。
+- id 以 `tw-` 開頭的題目為原創，採相同授權。
+- 題庫檔案 `js/questions.js` 沿用 CC BY-SA 4.0。每題 `answers` 的第 0 個是正解，顯示時會洗牌。
+
+---
+
+網頁設計與程式 © 2026 Robin He
