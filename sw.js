@@ -37,6 +37,7 @@ const VERSIONED = [
   "js/highscores.js",
   "js/home.js",
   "js/i18n.js",
+  "js/party-reactions.js",
   "js/party-page.js",
   "js/party-room.js",
   "js/party.js",

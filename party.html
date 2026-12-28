@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-Hant-TW" data-page="party" data-music="scene">
   <head>
-    <script src="js/frame.js?v=10"></script>
+    <script src="js/frame.js?v=11"></script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#f3f6ff" media="(prefers-color-scheme: light)" />
@@ -19,9 +19,9 @@
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" type="image/png" sizes="48x48" href="images/favicon.png" />
     <link rel="apple-touch-icon" href="images/apple-touch-icon.png" />
-    <link rel="stylesheet" href="css/app.css?v=10" />
-    <link rel="stylesheet" href="css/duel.css?v=10" />
-    <link rel="stylesheet" href="css/party.css?v=10" />
+    <link rel="stylesheet" href="css/app.css?v=11" />
+    <link rel="stylesheet" href="css/duel.css?v=11" />
+    <link rel="stylesheet" href="css/party.css?v=11" />
   </head>
   <body data-screen="busy">
     <header class="top">
@@ -153,6 +153,7 @@
         </div>
         <div id="roster" class="roster"></div>
         <p id="watchersLine" class="watchers" hidden></p>
+        <div class="reactions party-reactions" role="group" data-party-reactions data-i18n-label="party.react.group" hidden></div>
       </section>
 
       <section id="hostControls" class="setup panel" aria-labelledby="setupHeading">
@@ -222,6 +223,7 @@
         <div id="reveal" class="reveal">
           <p id="decided" class="decided" hidden></p>
           <div id="roundBox" class="round-box"></div>
+          <div class="reactions party-reactions" role="group" data-party-reactions data-i18n-label="party.react.group" hidden></div>
           <p id="nextNote" class="next-note"></p>
         </div>
       </div>
@@ -240,6 +242,7 @@
         <thead id="standHead"></thead>
         <tbody id="standBody"></tbody>
       </table>
+      <div class="reactions party-reactions" role="group" data-party-reactions data-i18n-label="party.react.group" hidden></div>
       <div class="again">
         <p id="againNote" class="card-note" role="status"></p>
         <div class="actions">
@@ -261,6 +264,8 @@
 
     <footer class="foot"></footer>
     <p id="toast" class="toast" role="status"></p>
+    <div id="reactSlot" class="react-slot" aria-hidden="true" hidden><div id="reactStrip" class="react-strip" hidden></div></div>
+    <p id="reactLive" class="sr-only" aria-live="polite"></p>
 
     <dialog id="leaveDialog" class="dialog" aria-labelledby="leaveTitle">
       <h2 id="leaveTitle" data-i18n="party.leaveTitle"></h2>
@@ -280,21 +285,22 @@
       </div>
     </dialog>
 
-    <script src="js/version.js?v=10"></script>
-    <script src="js/engine.js?v=10"></script>
-    <script src="js/questions.js?v=10"></script>
-    <script src="js/store.js?v=10"></script>
-    <script src="js/i18n.js?v=10"></script>
-    <script src="js/audio.js?v=10"></script>
-    <script src="js/ui.js?v=10"></script>
-    <script src="js/fx.js?v=10"></script>
-    <script src="js/duel.js?v=10"></script>
-    <script src="js/party.js?v=10"></script>
-    <script src="js/firebase-config.js?v=10"></script>
-    <script src="js/room.js?v=10"></script>
-    <script src="js/party-room.js?v=10"></script>
-    <script src="js/qr.js?v=10"></script>
-    <script src="js/duel-common.js?v=10"></script>
-    <script src="js/party-page.js?v=10"></script>
+    <script src="js/version.js?v=11"></script>
+    <script src="js/engine.js?v=11"></script>
+    <script src="js/questions.js?v=11"></script>
+    <script src="js/store.js?v=11"></script>
+    <script src="js/i18n.js?v=11"></script>
+    <script src="js/audio.js?v=11"></script>
+    <script src="js/ui.js?v=11"></script>
+    <script src="js/fx.js?v=11"></script>
+    <script src="js/duel.js?v=11"></script>
+    <script src="js/party.js?v=11"></script>
+    <script src="js/firebase-config.js?v=11"></script>
+    <script src="js/room.js?v=11"></script>
+    <script src="js/party-room.js?v=11"></script>
+    <script src="js/qr.js?v=11"></script>
+    <script src="js/duel-common.js?v=11"></script>
+    <script src="js/party-reactions.js?v=11"></script>
+    <script src="js/party-page.js?v=11"></script>
   </body>
 </html>

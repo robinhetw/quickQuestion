@@ -301,6 +301,7 @@
 
   function openRoom(opened) {
     room = opened;
+    lastSignature = "";
     invitedCode = null;
     cheered = "";
     try {
@@ -308,7 +309,30 @@
     } catch (error) {
       // file:// 可能不允許
     }
-    room.subscribe(onView);
+    room.subscribe(onRoomView);
+  }
+
+  // 只有表情變了的時候不必重畫整個畫面（避免一直重建名單、搶走焦點）
+  let lastSignature = "";
+  function onRoomView(next) {
+    const signature = JSON.stringify({ ...next, reactions: null });
+    if (view && !leaving && signature === lastSignature) {
+      view = next;
+      showReactions();
+      return;
+    }
+    lastSignature = signature;
+    onView(next);
+  }
+
+  // 表情的名字：座位用畫面上的名字，觀戰者沒填名字時顯示「觀戰者」
+  function reactionName(reaction) {
+    if (reaction.seat) return nameOf(reaction.seat, reaction.name);
+    return !reaction.name || reaction.name === "?" || /^P\d?$/.test(reaction.name) ? t("party.react.watcher") : reaction.name;
+  }
+
+  function showReactions() {
+    if (room && view) QQ.partyReactions.show(room, view, { nameOf: reactionName });
   }
 
   // ---- 房間狀態 → 畫面 ----
@@ -335,6 +359,7 @@
     if (!["lobby", "play"].includes(screen)) $("leaveDialog").close();
     renderLeaveBody();
     renderBanner();
+    showReactions();
   }
 
   // ---- 大廳 ----
@@ -355,6 +380,7 @@
     row.append(el("span", "seat-badge", seatNumber(member.seat)));
     const main = el("span", "member-main");
     const name = el("span", "member-name", nameOf(member.seat, member.name));
+    name.dataset.reactFrom = member.seat; // 表情顯示在名字旁邊
     main.append(name);
     const tags = el("span", "member-tags");
     if (member.isMe) tags.append(el("span", "you", t("duel.you")));
@@ -613,6 +639,7 @@
       }
     }
     say(liveText(state, result));
+    QQ.partyReactions.decorate(); // 公布答案的排行重畫了，表情掛回去
   }
 
   function rankOf(result, seat) {
@@ -729,6 +756,8 @@
       board.append(...shown.map((entry) => {
         const answerOf = answers[entry.seat];
         const row = el("li", "mini-row" + (entry.seat === mySeat ? " mine" : "") + (entry.team ? " team-" + entry.team : ""));
+        row.dataset.reactFrom = entry.seat;
+        row.dataset.reactGame = "1";
         row.append(
           el("span", "mini-rank", entry.rank),
           el("span", "mini-name", who(entry.seat, state)),
@@ -848,6 +877,8 @@
       const row = el("tr", (entry.seat === gameSeat() ? "mine" : "") + (entry.team ? " team-" + entry.team : ""));
       const rank = el("td", "rank", entry.rank);
       const name = el("td", "who");
+      name.dataset.reactFrom = entry.seat;
+      name.dataset.reactGame = "1";
       const line = el("span", "stand-name", who(entry.seat, state));
       name.append(line);
       const notes = [];
@@ -943,6 +974,8 @@
     leaving = false;
     room = null;
     view = null;
+    lastSignature = "";
+    QQ.partyReactions.reset();
   }
 
   $("back").addEventListener("click", (event) => {

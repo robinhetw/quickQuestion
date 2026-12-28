@@ -1272,6 +1272,54 @@ test("store: fresh install just writes the marker", () => {
   assert.strictEqual(globalThis.localStorage.getItem("qq.stats"), null);
 });
 
+// ---- 表情的權限（假伺服器的 partyAccess，和 database.rules.json 的 parties/$code/reactions 一致）----
+
+test("fake rules: reactions — own entry only (players, ghosts, watchers), server time, 800 ms limit, emoji 0–5, host cleanup", () => {
+  const { partyAccess } = require(path.join(__dirname, "..", "js", "party-room.js"));
+  const NOW = 1.8e12;
+  const P = "parties/123456";
+  const base = (extra = {}) => ({
+    parties: {
+      123456: {
+        touchedAt: NOW - 60000,
+        config: { mode: "survival", settings: { category: "all", revealMs: 5000 } },
+        stage: "lobby",
+        seats: { p1: { uid: "H", name: "Host" }, p2: { uid: "G", name: "Guest" } },
+        presence: { p1: { session: "a.1", online: true, seen: NOW - 1000 }, p2: { session: "b.1", online: true, seen: NOW - 1000 } },
+        watchers: { W: { name: "Watch", seen: NOW - 1000 } },
+        ...extra,
+      },
+    },
+  });
+  const write = (uid, before, key, value) => {
+    const after = JSON.parse(JSON.stringify(before));
+    const room = after.parties["123456"];
+    room.reactions = { ...(room.reactions || {}) };
+    if (value === null) delete room.reactions[key];
+    else room.reactions[key] = value;
+    if (!Object.keys(room.reactions).length) delete room.reactions;
+    return partyAccess({ uid, type: "write", paths: [`${P}/reactions/${key}`], before, after, now: NOW });
+  };
+  const rx = (emoji = 1, at = NOW) => ({ emoji, at });
+  assert.strictEqual(write("G", base(), "G", rx()), true, "seated guest");
+  assert.strictEqual(write("H", base({ stage: "playing" }), "H", rx()), true, "host while playing (phase is checked by the client)");
+  assert.strictEqual(write("W", base(), "W", rx(5)), true, "watcher");
+  assert.strictEqual(write("G", base(), "H", rx()), false, "other player's entry");
+  assert.strictEqual(write("W", base(), "G", rx()), false, "watcher spoofing a seat");
+  assert.strictEqual(write("X", base(), "X", rx()), false, "non-member");
+  assert.strictEqual(write("G", base(), "G", rx(1, NOW - 1)), false, "client time");
+  assert.strictEqual(write("G", base({ reactions: { G: rx(0, NOW - 500) } }), "G", rx()), false, "too fast");
+  assert.strictEqual(write("G", base({ reactions: { G: rx(0, NOW - 800) } }), "G", rx()), true, "800 ms later");
+  assert.strictEqual(write("G", base(), "G", rx(6)), false, "emoji 6");
+  assert.strictEqual(write("G", base(), "G", rx(-1)), false, "emoji -1");
+  assert.strictEqual(write("G", base(), "G", { ...rx(), x: 1 }), false, "extra key");
+  assert.strictEqual(write("G", base({ touchedAt: NOW - 3600001 }), "G", rx()), false, "expired room");
+  assert.strictEqual(write("H", base({ reactions: { G: rx(0, NOW - 5000) } }), "G", null), true, "host deletes a guest's entry");
+  assert.strictEqual(write("H", base({ reactions: { H: rx(0, NOW - 100) } }), "H", null), false, "host cannot delete own (rate-limit bypass)");
+  assert.strictEqual(write("G", base({ reactions: { W: rx(0, NOW - 5000) } }), "W", null), false, "guest deletes other's");
+  assert.strictEqual(write("G", base({ reactions: { G: rx(0, NOW - 100) } }), "G", null), false, "guest deletes own (rate-limit bypass)");
+});
+
 // ---- 執行 ----
 
 const report = [];

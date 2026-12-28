@@ -17,6 +17,9 @@
 //   game                    { id: 第幾局, state: party 狀態的 JSON 字串 }，只有房主寫。狀態裡記著開始時每個座位的 uid：
 //                            結算後座位可能換人（有人離座、新來的人坐進去），換了人的座位不算這一局的玩家（只能看、不記戰績）
 //   events/{座位}/{題號}    房客的作答 { game, option, elapsedMs, at }，at 是伺服器時間；每題一筆、不能改
+//   reactions/{uid}         表情 { emoji: 0–5, at }，每人只留最後一個。玩家（含幽靈）與觀戰者都能傳，
+//                            只能寫自己的、每人 800 毫秒最多一個（規則），大廳、公布答案、結算時才傳（畫面與這支檢查，規則看不到題目階段）。
+//                            房主在大廳或結算時把已經不在房間裡的人的表情刪掉
 (function (root) {
   "use strict";
 
@@ -47,6 +50,9 @@
   const MIN_REVEAL_SECONDS = 3;
   const MAX_REVEAL_SECONDS = 30;
   const DEFAULT_REVEAL_SECONDS = 5;
+  const REACTION_COUNT = 6;
+  const REACTION_INTERVAL_MS = 1000; // 規則放寬到 800，容許網路快慢不一
+  const REACTION_STALE_MS = 5000; // 太久以前的表情不再顯示（重新整理、斷線回來時不補播）
 
   const TIMESTAMP = { ".sv": "timestamp" };
   const SEATS = party.SEATS;
@@ -357,6 +363,8 @@
     let beatTimer = null;
     let wakeTimer = null;
     let lastEmitted = "";
+    let myReaction = null; // 自己最後一個表情（馬上顯示，不等伺服器）
+    const openedAt = backend.serverNow(); // 開啟房間前留下的表情不重播
     const listeners = new Set();
     const unsubscribers = [];
     let settleOpening = null;
@@ -510,6 +518,13 @@
         const seen = entry && Number.isFinite(entry.seen) ? entry.seen : 0;
         if (now() >= Math.max(seen, liveSince) + WATCHER_GONE_MS) write[`watchers/${id}`] = null;
       }
+      // 已經離開（或這次被清掉）的人留下的表情
+      for (const id of Object.keys(raw.reactions || {})) {
+        if (id === uid) continue;
+        const seat = seatOf(raw, id);
+        const stays = (seat && !hasOwn(write, `seats/${seat}`)) || (isWatcher(raw, id) && !hasOwn(write, `watchers/${id}`));
+        if (!stays) write[`reactions/${id}`] = null;
+      }
       if (Object.keys(write).length) backend.update(path, write).catch(() => {});
     }
 
@@ -649,6 +664,37 @@
       return null;
     }
 
+    // ---- 表情 ----
+
+    // 大廳、公布答案、結算時可以傳表情；題目開放作答（和 3、2、1 倒數）時不行。
+    function reactable() {
+      if (closedReason || leaving || !raw || !(mySeat() || isWatcher(raw, uid))) return false;
+      if (stage() !== "playing") return true;
+      return Boolean(game) && (isOver() || game.state.phase === "reveal");
+    }
+
+    // 最近的表情，每人一個，依時間排好：{ from: 座位或 "w:"+uid, seat, name, emoji, at, isMe, player }。
+    // 作答時不給；開啟房間前、超過 REACTION_STALE_MS 的不給；已經不在房間裡的人不給。自己的用本機那一份。
+    function recentReactions() {
+      if (!reactable()) return [];
+      const entries = { ...(raw.reactions || {}) };
+      delete entries[uid];
+      if (myReaction) entries[uid] = myReaction;
+      const time = now();
+      const list = [];
+      for (const [id, entry] of Object.entries(entries)) {
+        if (!entry || !Number.isInteger(entry.emoji) || entry.emoji < 0 || entry.emoji >= REACTION_COUNT || !Number.isFinite(entry.at)) continue;
+        if (entry.at < openedAt || time - entry.at > REACTION_STALE_MS) continue;
+        const seat = seatOf(raw, id);
+        if (!seat && !isWatcher(raw, id)) continue;
+        const name = seat ? cleanName(raw.seats[seat].name, seat.toUpperCase()) : cleanName(raw.watchers[id].name, "?");
+        // player：傳送者就是目前這一局那個座位的玩家（比賽名單上的名字是他）
+        const player = Boolean(seat && game && party.isParticipant(game.state, seat, id));
+        list.push({ from: seat || `w:${id}`, seat, name, emoji: entry.emoji, at: entry.at, isMe: id === uid, player });
+      }
+      return list.sort((a, b) => a.at - b.at);
+    }
+
     function view() {
       const seat = mySeat();
       const host = seat === "p1";
@@ -715,6 +761,9 @@
         inGame,
         // 房主：比賽資料連續寫入失敗，其他人看不到最新進度
         syncTrouble: host && !closedReason && saveFailures >= SAVE_TROUBLE,
+        // 現在可以傳表情（大廳、公布答案、結算）與最近的表情
+        canReact: reactable(),
+        reactions: recentReactions(),
         game: gameView,
       };
     }
@@ -953,6 +1002,26 @@
       }
     }
 
+    // 傳表情（0–5）。不是大廳、公布答案或結算、太頻繁、編號不對時回傳 false。
+    async function react(index) {
+      assertLive();
+      if (!Number.isInteger(index) || index < 0 || index >= REACTION_COUNT || !reactable()) return false;
+      const previous = myReaction;
+      if (previous && now() < previous.at + REACTION_INTERVAL_MS) return false;
+      const mine = { emoji: index, at: now() };
+      myReaction = mine;
+      emit();
+      try {
+        await withTimeout(backend, backend.set(at(`reactions/${uid}`), { emoji: index, at: TIMESTAMP }));
+        return true;
+      } catch (error) {
+        if (myReaction === mine) myReaction = previous;
+        emit();
+        if (isDenied(error)) return false;
+        throw error;
+      }
+    }
+
     // 離開。房主離開會刪掉房間（比賽中：勝負未定算中止）。不會拋錯。
     async function leave() {
       if (closedReason || leaving) return;
@@ -1008,6 +1077,7 @@
       start,
       backToLobby,
       answer,
+      react,
       leave,
       elapsedMs,
       serverNow: now,
@@ -1052,7 +1122,7 @@
       Number.isFinite(e.elapsedMs) && e.elapsedMs >= 0 && e.elapsedMs <= 600000 && Number.isFinite(e.at) && Boolean(p.game) && e.game === p.game.id;
     const config = p.config;
     return /^[1-9][0-9]{5}$/.test(code) &&
-      onlyKeys(p, ["touchedAt", "config", "stage", "seats", "presence", "watchers", "game", "events"]) && Number.isFinite(p.touchedAt) &&
+      onlyKeys(p, ["touchedAt", "config", "stage", "seats", "presence", "watchers", "game", "events", "reactions"]) && Number.isFinite(p.touchedAt) &&
       onlyKeys(config, ["mode", "settings", "version"]) && MODES.includes(config.mode) && (config.version === undefined || isText(config.version, 16)) &&
       onlyKeys(config.settings, ["category", "revealMs"]) && CATEGORIES.includes(config.settings.category) &&
       Number.isFinite(config.settings.revealMs) && config.settings.revealMs >= 3000 && config.settings.revealMs <= 30000 &&
@@ -1063,7 +1133,9 @@
         typeof p.game.state === "string" && p.game.state.length <= MAX_STATE_LENGTH)) &&
       Object.entries(p.events || {}).every(([seat, list]) => GUEST_SEATS.includes(seat) &&
         Object.entries(list).every(([index, e]) => /^(0|[1-9][0-9]{0,2})$/.test(index) && okEvent(e))) &&
-      Object.values(p.watchers || {}).every((w) => onlyKeys(w, ["name", "seen"]) && isText(w.name, 12) && Number.isFinite(w.seen));
+      Object.values(p.watchers || {}).every((w) => onlyKeys(w, ["name", "seen"]) && isText(w.name, 12) && Number.isFinite(w.seen)) &&
+      Object.entries(p.reactions || {}).every(([id, r]) => id.length >= 1 && id.length <= 128 && onlyKeys(r, ["emoji", "at"]) &&
+        Number.isInteger(r.emoji) && r.emoji >= 0 && r.emoji < REACTION_COUNT && Number.isFinite(r.at));
   }
 
   // 寫入的位置（rest，房間底下的路徑）涵蓋 target 時，target 的規則也要檢查（Firebase 檢查寫入範圍內的每個欄位）。
@@ -1075,6 +1147,7 @@
     if (after.touchedAt !== undefined) timed.push([["touchedAt"], after.touchedAt]);
     for (const [seat, x] of Object.entries(after.presence || {})) timed.push([["presence", seat, "seen"], x.seen]);
     for (const [id, w] of Object.entries(after.watchers || {})) timed.push([["watchers", id, "seen"], w.seen]);
+    for (const [id, r] of Object.entries(after.reactions || {})) timed.push([["reactions", id, "at"], r.at]);
     for (const [seat, list] of Object.entries(after.events || {})) {
       for (const [index, e] of Object.entries(list)) timed.push([["events", seat, index, "at"], e.at]);
     }
@@ -1101,7 +1174,7 @@
     if (rest.length === 0) {
       if (!after) return host || expired;
       const onlyHost = Object.keys(after.seats).length === 1 && uidIn(after, "p1") === uid;
-      return expired && onlyHost && after.touchedAt === now && after.stage === "lobby" && !after.game && !after.events && !after.watchers;
+      return expired && onlyHost && after.touchedAt === now && after.stage === "lobby" && !after.game && !after.events && !after.watchers && !after.reactions;
     }
     if (!before) return false;
     const playing = before.stage === "playing";
@@ -1132,6 +1205,15 @@
       const will = after && after.watchers && after.watchers[child];
       if (will) return child === uid && !expired;
       return child === uid || host;
+    }
+    if (section === "reactions" && child) {
+      // 自己的（玩家或觀戰者、房間沒過期、時間是伺服器時間、距離上一個至少 800 毫秒）；房主可以刪別人的
+      const was = before.reactions && before.reactions[child];
+      const will = after && after.reactions && after.reactions[child];
+      if (will) {
+        return child === uid && !expired && (seatedUid(before, uid) || isWatcher(before, uid)) && will.at === now && (!was || was.at <= now - 800);
+      }
+      return child !== uid && host;
     }
     if (section === "events") {
       if (!child) return host && !(after && after.events);

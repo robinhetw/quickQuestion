@@ -169,7 +169,7 @@
     "parties": {
       "$code": {
         ".read": "auth != null && (data.child('watchers').child(auth.uid).exists() || (data.child('seats/p1/uid').val() === auth.uid || data.child('seats/p2/uid').val() === auth.uid || data.child('seats/p3/uid').val() === auth.uid || data.child('seats/p4/uid').val() === auth.uid || data.child('seats/p5/uid').val() === auth.uid || data.child('seats/p6/uid').val() === auth.uid || data.child('seats/p7/uid').val() === auth.uid || data.child('seats/p8/uid').val() === auth.uid))",
-        ".write": "auth != null && (((!data.exists() || data.child('touchedAt').val() < now - 3600000) && (!newData.exists() || (newData.child('seats/p1/uid').val() === auth.uid && newData.child('touchedAt').val() === now && newData.child('stage').val() === 'lobby' && !newData.child('seats/p2').exists() && !newData.child('seats/p3').exists() && !newData.child('seats/p4').exists() && !newData.child('seats/p5').exists() && !newData.child('seats/p6').exists() && !newData.child('seats/p7').exists() && !newData.child('seats/p8').exists() && !newData.child('game').exists() && !newData.child('events').exists() && !newData.child('watchers').exists()))) || (!newData.exists() && data.child('seats/p1/uid').val() === auth.uid))",
+        ".write": "auth != null && (((!data.exists() || data.child('touchedAt').val() < now - 3600000) && (!newData.exists() || (newData.child('seats/p1/uid').val() === auth.uid && newData.child('touchedAt').val() === now && newData.child('stage').val() === 'lobby' && !newData.child('seats/p2').exists() && !newData.child('seats/p3').exists() && !newData.child('seats/p4').exists() && !newData.child('seats/p5').exists() && !newData.child('seats/p6').exists() && !newData.child('seats/p7').exists() && !newData.child('seats/p8').exists() && !newData.child('game').exists() && !newData.child('events').exists() && !newData.child('watchers').exists() && !newData.child('reactions').exists()))) || (!newData.exists() && data.child('seats/p1/uid').val() === auth.uid))",
         ".validate": "$code.matches(/^[1-9][0-9][0-9][0-9][0-9][0-9]$/) && newData.hasChildren(['touchedAt', 'config', 'stage', 'seats', 'presence']) && newData.child('seats/p1').exists() && newData.child('presence/p1').exists()",
         "touchedAt": {
           ".read": "auth != null",
@@ -297,6 +297,21 @@
               "$other": {
                 ".validate": false
               }
+            }
+          }
+        },
+        "reactions": {
+          "$uid": {
+            ".write": "auth != null && ((newData.exists() && $uid === auth.uid && root.child('parties').child($code).child('touchedAt').val() >= now - 3600000 && (root.child('parties').child($code).child('watchers').child(auth.uid).exists() || root.child('parties').child($code).child('seats/p1/uid').val() === auth.uid || root.child('parties').child($code).child('seats/p2/uid').val() === auth.uid || root.child('parties').child($code).child('seats/p3/uid').val() === auth.uid || root.child('parties').child($code).child('seats/p4/uid').val() === auth.uid || root.child('parties').child($code).child('seats/p5/uid').val() === auth.uid || root.child('parties').child($code).child('seats/p6/uid').val() === auth.uid || root.child('parties').child($code).child('seats/p7/uid').val() === auth.uid || root.child('parties').child($code).child('seats/p8/uid').val() === auth.uid) && newData.child('at').val() === now && (!data.exists() || data.child('at').val() <= now - 800)) || (!newData.exists() && $uid !== auth.uid && root.child('parties').child($code).child('seats/p1/uid').val() === auth.uid))",
+            ".validate": "$uid.length >= 1 && $uid.length <= 128 && newData.hasChildren(['emoji', 'at'])",
+            "emoji": {
+              ".validate": "newData.isNumber() && (newData.val() === 0 || newData.val() === 1 || newData.val() === 2 || newData.val() === 3 || newData.val() === 4 || newData.val() === 5)"
+            },
+            "at": {
+              ".validate": "newData.isNumber() && newData.val() === now"
+            },
+            "$other": {
+              ".validate": false
             }
           }
         },

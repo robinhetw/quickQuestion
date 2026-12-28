@@ -642,3 +642,158 @@
 .again .actions:has(> [hidden]) {
   grid-template-columns: 1fr;
 }
+
+/* 表情：按鈕列（大廳、公布答案、結算）沿用雙人對決的 .reactions / .react */
+.roster-area .party-reactions {
+  margin-top: 12px;
+}
+
+.reveal .party-reactions {
+  margin-top: 6px;
+}
+
+.standings + .party-reactions {
+  margin-top: 12px;
+}
+
+.party-reactions[hidden] {
+  display: none;
+}
+
+/* 跳在傳送者名字旁邊約 2 秒。
+   大廳：表情放在名字（和標籤）那一欄的最右邊，那一欄先留好位置，長名字也不會蓋到「在線」 */
+.party-react-on .member-main {
+  position: relative;
+  padding-right: 2.25rem;
+}
+
+.mini-row,
+.standings td.who {
+  position: relative;
+}
+
+/* 公布答案的排行、結算成績：名字後面也先留一格給表情，不蓋住長名字 */
+.party-react-on .mini-row {
+  grid-template-columns: 1.75em minmax(0, 1fr) auto 1.5rem 3.5rem;
+}
+
+.party-react-on .mini-score {
+  grid-column: 5;
+}
+
+.party-react-on .standings td.who {
+  padding-right: 2rem;
+}
+
+.party-pop {
+  position: absolute;
+  top: 50%;
+  z-index: 2;
+  translate: 0 -50%;
+  font-size: 1.75rem;
+  line-height: 1;
+  pointer-events: none;
+  animation: pop-in 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+}
+
+.party-pop.settled {
+  animation: none;
+}
+
+.member-name > .party-pop {
+  right: 0;
+}
+
+/* 落在名字和分數之間留好的那一格（1.5rem 寬）：右邊是分數 3.5rem＋間距 8px＋內距 6px */
+.mini-row > .party-pop {
+  right: calc(3.5rem + 14px);
+  width: 1.5rem;
+  font-size: 1.375rem;
+  text-align: center;
+}
+
+.standings td.who > .party-pop {
+  right: 0;
+}
+
+/* 觀戰者（或名字不在畫面上的人）的表情：表情按鈕下面的一行（高度先留好，只排一行，最新的在前面） */
+.react-slot {
+  height: 30px;
+  margin-top: 6px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.react-slot[hidden],
+.react-strip[hidden] {
+  display: none;
+}
+
+.react-strip {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: safe center;
+  gap: 6px;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* 公布答案：小條和「下一題 N 秒」排在同一行（小條在左），操作區不會因此變高、多蓋住選項 */
+.reveal:not([hidden]):has(> .react-slot:not([hidden])) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 10px;
+  align-items: center;
+}
+
+.reveal > * {
+  grid-column: 1 / -1;
+}
+
+.reveal > .react-slot {
+  grid-column: 1;
+  margin-top: 4px;
+}
+
+.reveal > .react-slot + .next-note {
+  grid-column: 2;
+}
+
+.reveal > .react-slot .react-strip {
+  justify-content: flex-start;
+}
+
+.strip-chip {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 6px 2px 10px;
+  font-size: 0.875rem;
+  border: 2px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 700;
+  animation: pop-in 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+}
+
+.strip-chip.settled {
+  animation: none;
+}
+
+.strip-name {
+  min-width: 0;
+  max-width: 9em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.strip-emoji {
+  flex: none;
+  font-size: 1.25rem;
+  line-height: 1;
+}

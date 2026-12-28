@@ -712,6 +712,129 @@ test("lookup: party code -> party, other codes -> duel (rooms read denied by the
   await assert.rejects(lookup("12"), (e) => e.code === "invalid-code");
 });
 
+// ---- 表情 ----
+
+const TS = { ".sv": "timestamp" };
+const reactionOf = (r, seat) => r.view().reactions.find((x) => x.seat === seat);
+
+test("reactions: send / receive in the lobby, own shown at once, cooldown, invalid index, rules (own uid only, rate limit)", async () => {
+  const w = world();
+  const { host, guests } = await lobby(w, 3);
+  const [g1, g2] = guests;
+  assert.strictEqual(host.view().canReact, true);
+  assert.deepStrictEqual(host.view().reactions, []);
+  const sending = g1.react(2);
+  assert.deepStrictEqual(g1.view().reactions.map((r) => [r.seat, r.emoji, r.isMe]), [["p2", 2, true]], "own reaction shown before the server answers");
+  assert.strictEqual(await w.settle(sending), true);
+  await w.until(() => reactionOf(host, "p2") && reactionOf(g2, "p2"), 3000, "others see it");
+  const seen = reactionOf(host, "p2");
+  assert.deepStrictEqual([seen.from, seen.name, seen.emoji, seen.isMe, seen.player], ["p2", "g1", 2, false, false]);
+  assert.deepStrictEqual(w.server.read(`parties/${host.code}/reactions/g1`).emoji, 2, "stored under the sender's uid");
+  // 1 秒內再傳：本機擋下；過 1 秒可以
+  assert.strictEqual(await w.settle(g1.react(3)), false, "cooldown");
+  await w.clock.advance(1000);
+  assert.strictEqual(await w.settle(g1.react(3)), true);
+  await w.until(() => reactionOf(host, "p2").emoji === 3, 3000, "second reaction");
+  for (const bad of [6, -1, 1.5, "1", null]) assert.strictEqual(await w.settle(host.react(bad)), false, `index ${bad}`);
+  // 規則：不能寫別人的、太快、不是伺服器時間、編號超出
+  const b2 = w.person("g2").backend;
+  const path = `parties/${host.code}/reactions`;
+  await assert.rejects(w.settle(b2.set(`${path}/g1`, { emoji: 1, at: TS })), (e) => e.code === "denied", "other's entry");
+  await w.settle(b2.set(`${path}/g2`, { emoji: 1, at: TS }));
+  await assert.rejects(w.settle(b2.set(`${path}/g2`, { emoji: 1, at: TS })), (e) => e.code === "denied", "too fast");
+  await w.clock.advance(1000);
+  await assert.rejects(w.settle(b2.set(`${path}/g2`, { emoji: 1, at: w.clock.now() })), (e) => e.code === "denied", "client time");
+  await assert.rejects(w.settle(b2.set(`${path}/g2`, { emoji: 6, at: TS })), (e) => e.code === "denied", "emoji 6");
+  await assert.rejects(w.settle(b2.set(`${path}/g2`, { emoji: 1, at: TS, x: 1 })), (e) => e.code === "denied", "extra key");
+  await assert.rejects(w.settle(b2.set(`${path}/g1`, null)), (e) => e.code === "denied", "guest deletes other's");
+  await assert.rejects(w.settle(w.person("z").backend.set(`${path}/z`, { emoji: 1, at: TS })), (e) => e.code === "denied", "non-member");
+  // 太久以前的不再給畫面
+  await w.clock.advance(5100);
+  assert.deepStrictEqual(host.view().reactions, [], "stale reactions dropped");
+});
+
+test("reactions: not while a question is open; allowed at reveal (ghosts too) and on the results; watcher reactions carry the name", async () => {
+  const w = world();
+  const { host, guests, all } = await lobby(w, 3);
+  const [g1, g2] = guests;
+  await w.settle(host.start());
+  await w.until(() => all.every((r) => r.view().status === "playing"), 3000, "playing");
+  const watcher = await w.join("late", host.code);
+  assert.strictEqual(watcher.view().role, "watcher");
+  assert.strictEqual(watcher.view().game.state.phase, "intro");
+  assert.strictEqual(watcher.view().canReact, false, "not during the 3-2-1 intro");
+  await questionOpen(w, all, 0);
+  for (const r of [...all, watcher]) {
+    assert.strictEqual(r.view().canReact, false, "not while answering");
+    assert.strictEqual(await w.settle(r.react(0)), false);
+  }
+  const state = host.view().game.state;
+  await w.settle(g1.answer(wrongOption(state)));
+  await w.settle(g2.answer(rightOption(state)));
+  await w.settle(host.answer(rightOption(state)));
+  await w.until(() => [...all, watcher].every((r) => r.view().game.state.phase === "reveal"), 3000, "reveal");
+  assert.strictEqual(g1.view().game.me.role, "ghost");
+  assert.ok([...all, watcher].every((r) => r.view().canReact), "reveal: everyone may react");
+  assert.strictEqual(await w.settle(g1.react(1)), true, "ghost reacts");
+  assert.strictEqual(await w.settle(watcher.react(5)), true, "watcher reacts");
+  await w.until(() => host.view().reactions.length === 2, 3000, "host sees both");
+  const [fromGhost, fromWatcher] = host.view().reactions;
+  assert.deepStrictEqual([fromGhost.from, fromGhost.seat, fromGhost.emoji, fromGhost.player], ["p2", "p2", 1, true]);
+  assert.deepStrictEqual([fromWatcher.from, fromWatcher.seat, fromWatcher.name, fromWatcher.emoji, fromWatcher.player], ["w:late", null, "late", 5, false]);
+  // 下一題開放作答：表情不再給畫面
+  await questionOpen(w, all, 1);
+  assert.deepStrictEqual(host.view().reactions, []);
+  assert.strictEqual(host.view().canReact, false);
+  // p3 答錯、p1 答對 → p1 獲勝，結算時可以傳
+  const next = host.view().game.state;
+  await w.settle(g2.answer(wrongOption(next)));
+  await w.settle(host.answer(rightOption(next)));
+  await w.until(() => all.every((r) => r.view().status === "finished"), 20000, "finished");
+  assert.ok(all.every((r) => r.view().canReact), "results: may react");
+  await w.clock.advance(1000);
+  assert.strictEqual(await w.settle(g2.react(4)), true);
+  await w.until(() => reactionOf(host, "p3") && reactionOf(host, "p3").emoji === 4, 3000, "results reaction");
+});
+
+test("reactions: entries from before opening are not replayed; a reload skips them too", async () => {
+  const w = world();
+  const { host, guests } = await lobby(w, 2);
+  assert.strictEqual(await w.settle(host.react(0)), true);
+  await w.clock.advance(1000);
+  const late = await w.join("g2", host.code);
+  assert.deepStrictEqual(late.view().reactions, [], "joined after the reaction");
+  await w.until(() => reactionOf(guests[0], "p1"), 3000, "existing member sees it");
+  // 重新整理（resume）後不重播
+  const reopened = await w.settle(partyRoom.resume({ ...w.person("g1"), bank: BANK }));
+  assert.deepStrictEqual(reopened.view().reactions, []);
+  await w.clock.advance(1000);
+  assert.strictEqual(await w.settle(host.react(4)), true);
+  await w.until(() => reactionOf(reopened, "p1") && reactionOf(reopened, "p1").emoji === 4, 3000, "new reactions after reload");
+});
+
+test("reactions: host cleans up entries of people who left (lobby / results), never during play; own entry kept", async () => {
+  const w = world();
+  const { host, guests } = await lobby(w, 4);
+  const [g1, g2, g3] = guests;
+  const path = `parties/${host.code}/reactions`;
+  for (const r of [host, g1, g2, g3]) assert.strictEqual(await w.settle(r.react(1)), true);
+  await w.settle(g2.leave());
+  await w.until(() => w.server.read(`${path}/g2`) === null, 5000, "left guest's reaction removed");
+  assert.ok(w.server.read(`${path}/g1`) && w.server.read(`${path}/g3`) && w.server.read(`${path}/h`), "others kept");
+  // 比賽中離開的觀戰者：等到結算才清
+  await w.settle(host.start());
+  const watcher = await w.join("late", host.code);
+  await w.until(() => watcher.view().game && watcher.view().game.state.phase !== "intro", 10000, "question");
+  await w.until(() => watcher.view().canReact, 30000, "reveal for the watcher");
+  assert.strictEqual(await w.settle(watcher.react(2)), true);
+  await w.settle(watcher.leave());
+  await w.clock.advance(3000);
+  if (host.view().stage === "playing") assert.ok(w.server.read(`${path}/late`), "not cleaned while playing");
+  await w.until(() => host.view().status === "finished", 120000, "finished");
+  await w.until(() => w.server.read(`${path}/late`) === null, 5000, "watcher's reaction removed on the results screen");
+  assert.ok(w.server.read(`${path}/h`), "host's own entry stays");
+});
+
 // ---- 執行 ----
 
 (async () => {
