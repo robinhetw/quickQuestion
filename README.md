@@ -1,5 +1,7 @@
 # 快問快答 Quick Quiz
 
+[English](#english)
+
 一款手機優先的常識問答網頁遊戲，中英文介面，可安裝到主畫面（PWA）。
 
 - 線上試玩：<https://robinhetw.github.io/quickQuestion/>
@@ -197,6 +199,68 @@ node tests/party-room.test.js   # 多人房間（假伺服器＋模擬時鐘，�
 - 題庫檔案 `js/questions.js` 沿用 CC BY-SA 4.0。每題 `answers` 的第 0 個是正解，顯示時會洗牌。
 - 題數（v12）：一般常識 100、科學 102、地理 96、歷史 92、動物 91、台灣 40，共 521 題。
 - 查證來源：台灣分類與部分原創題見 `docs/QUESTION-SOURCES-TAIWAN.md`；v12 新增的 Open Trivia DB 題目（id 301 起）見 `docs/QUESTION-SOURCES-OPENTDB.md`。
+
+---
+
+## English
+
+Quick Quiz is a trivia game made for phones first. Play alone against the clock, or get 2 to 8 people into a room, each on their own phone. The interface is in Chinese and English, and you can add it to your home screen.
+
+**Play it: <https://robinhetw.github.io/quickQuestion/>**
+
+### Playing alone
+
+- **Timed Challenge**: 10 questions, 15 seconds each. A right answer scores 50 to 100 points depending on how fast you were, so a perfect game is 1000. Scores go on the leaderboard.
+- **Practice**: 10 questions, no clock, 10 points each. These games stay off the leaderboard.
+- **Help cards**: remove two wrong options, or swap the question. Each works once per game, and you can turn them off in Settings.
+- **Keyboard**: `1` to `4` to answer, `Enter` for the next question, `Esc` to cancel a selected card.
+
+After your first visit, the solo game also works offline.
+
+### Playing online
+
+The host creates a room and shares a 6-digit code, a QR code or a link.
+
+**Two players**, 10 questions, with double points on the last one:
+
+- **Same time**: both players answer. If both are right, the faster one gets 5 extra points.
+- **Buzzer**: buzz first and you have 5 seconds to answer. Get it wrong and your rival has a go.
+- A tie goes to at most 3 extra questions.
+
+**2 to 8 players**:
+
+- **Survival**: one wrong answer and you're out. The last player left wins. From question 11 the clock gets a second shorter each time, down to 5 seconds.
+- **Points**: 10 questions, highest total wins.
+- **Teams**: two teams, compared by average score so uneven teams are fair.
+
+Anyone who joins mid-game watches first and plays in the next one.
+
+### Questions
+
+There are 521 questions in six topics: general knowledge, science, geography, history, animals and Taiwan. Some come from [Open Trivia Database](https://opentdb.com) and were translated and adapted; those with an id starting with `tw-` are original. The question bank, `js/questions.js`, is licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+
+### Run it locally
+
+It's plain HTML, CSS and JavaScript with no build step, but it does need a local web server:
+
+```bash
+npx http-server -p 8080
+```
+
+Then open <http://localhost:8080/>.
+
+Online play uses Firebase Realtime Database with anonymous sign-in. To use your own project, put its settings in `js/firebase-config.js` and publish the rules in `database.rules.json`. If the settings are empty, the solo game still works.
+
+To run the tests for the 2 to 8 player modes:
+
+```bash
+node tests/party.test.js
+node tests/party-room.test.js
+```
+
+The file list, release steps and database structure are in the Chinese section above.
+
+Design and code © 2026 Robin He
 
 ---
 
