@@ -195,6 +195,8 @@ node tests/party-room.test.js   # 多人房間（假伺服器＋模擬時鐘，�
 - 部分題目來自 [Open Trivia Database](https://opentdb.com)，經挑選、翻譯與改作，採 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 授權。
 - id 以 `tw-` 開頭的題目為原創，採相同授權。
 - 題庫檔案 `js/questions.js` 沿用 CC BY-SA 4.0。每題 `answers` 的第 0 個是正解，顯示時會洗牌。
+- 題數（v12）：一般常識 100、科學 102、地理 96、歷史 92、動物 91、台灣 40，共 521 題。
+- 查證來源：台灣分類與部分原創題見 `docs/QUESTION-SOURCES-TAIWAN.md`；v12 新增的 Open Trivia DB 題目（id 301 起）見 `docs/QUESTION-SOURCES-OPENTDB.md`。
 
 ---
 
