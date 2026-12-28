@@ -380,7 +380,7 @@ test("survival: questionsSurvived / correctMs stats", () => {
 
 // ---- 計分混戰 ----
 
-test("scored: points match engine.timedPoints incl. streak multipliers", () => {
+test("scored: points match engine.timedPoints (no streak bonus)", () => {
   let s = start(make("scored", 2));
   const expected = [];
   let total = 0;
@@ -388,8 +388,7 @@ test("scored: points match engine.timedPoints incl. streak multipliers", () => {
   for (let i = 0; i < 10; i++) {
     s = answer(s, "p1", true, elapsed[i]);
     s = answer(s, "p2", false);
-    const streak = i + 1;
-    const pts = engine.timedPoints(15000 - Math.min(15000, elapsed[i]), streak, false);
+    const pts = engine.timedPoints(15000 - Math.min(15000, elapsed[i]));
     expected.push(pts);
     total += pts;
     assert.strictEqual(s.turn.answers.p1.points, pts, `Q${i + 1}`);
@@ -398,9 +397,9 @@ test("scored: points match engine.timedPoints incl. streak multipliers", () => {
     assert.strictEqual(s.turn.answers.p2.points, undefined);
     s = advance(s);
   }
-  // 明確數值：100、90、75×1.2=90、50×1.2=60、97×1.5=146 …
-  assert.deepStrictEqual(expected.slice(0, 5), [100, 90, 90, 60, 146]);
-  assert.strictEqual(expected[5], 75); // 16000 被夾到 15000：50 × 1.5
+  // 明確數值：連對 10 題也沒有加成
+  assert.deepStrictEqual(expected, [100, 90, 75, 50, 97, 50, 93, 98, 50, 98]); // 16000 被夾到 15000：50
+  assert.ok(total <= 1000);
   assert.strictEqual(s.phase, "finished");
   const r = party.result(s);
   assert.strictEqual(r.standings[0].seat, "p1");
@@ -424,8 +423,8 @@ test("scored: wrong or timeout resets streak", () => {
     s = advance(s);
   }
   const p1 = s.players.p1;
-  // 100,100 | 0 | 100,100,120 | 0 | 100,100,120
-  assert.strictEqual(p1.score, 100 + 100 + 100 + 100 + 120 + 100 + 100 + 120);
+  // 每題答對都是 100，連對不加成
+  assert.strictEqual(p1.score, 8 * 100);
   assert.strictEqual(p1.best, 3);
   assert.strictEqual(p1.correct, 8);
 });
@@ -1132,15 +1131,145 @@ test("store: old stats without party load fine; broken party data is cleaned", (
   delete globalThis.localStorage;
 });
 
-test("engine untouched: practice and timed seeded runs unchanged vs backup", () => {
-  const backup = path.join(process.env.LOCALAPPDATA || "", "Temp", "claude", "s", "860456776826", "scratchpad", "backup-v8", "js", "engine.js");
-  const fs = require("fs");
-  if (!fs.existsSync(backup)) {
-    report.push("engine backup not found; skipped engine comparison");
-    return;
+// ---- v10 計分：沒有連對加成 ----
+
+const fullBank = (n = 40) => smallBank(n);
+
+// 計時挑戰玩一局：plan[i] 是 [答對?, 用掉的毫秒]，用模擬時鐘
+function playTimed(plan, { useCards = false } = {}) {
+  let now = 5000000;
+  const game = engine.createSolo({ bank: fullBank(), rng: seeded(7), mode: "timed", now });
+  plan.forEach(([right, ms], i) => {
+    if (useCards && i === 0) assert.ok(game.useCard("remove", now));
+    if (useCards && i === 1) { assert.ok(game.useCard("swap", now)); }
+    const options = game.current().options;
+    const pickIndex = options.findIndex((o) => !o.removed && (right ? o.answerIndex === 0 : o.answerIndex !== 0));
+    now += ms;
+    const outcome = ms > 15000 ? game.timeout(now) : game.answer(pickIndex, now);
+    assert.ok(outcome, "answered Q" + (i + 1));
+    assert.strictEqual(outcome.multiplier, undefined, "no multiplier field");
+    game.next(now);
+  });
+  return game;
+}
+
+test("engine: timedPoints depends only on remaining time (50–100), not on streak or cards", () => {
+  assert.strictEqual(engine.timedPoints(15000), 100);
+  assert.strictEqual(engine.timedPoints(0), 50);
+  assert.strictEqual(engine.timedPoints(7500), 75);
+  assert.strictEqual(engine.timedPoints(99999), 100);
+  assert.strictEqual(engine.timedPoints(-5), 50);
+  assert.strictEqual(engine.streakMultiplier, undefined);
+  assert.strictEqual(engine.MAX_TIMED_SCORE, 1000);
+});
+
+test("engine: same correct answers score the same wherever the miss is", () => {
+  const scores = [];
+  for (let miss = 0; miss < 10; miss++) {
+    const plan = Array.from({ length: 10 }, (_, i) => [i !== miss, 3000]);
+    const game = playTimed(plan);
+    scores.push(game.result().score);
+    assert.strictEqual(game.result().correctCount, 9);
   }
-  const current = fs.readFileSync(path.join(__dirname, "..", "js", "engine.js"), "utf8");
-  assert.strictEqual(current, fs.readFileSync(backup, "utf8"), "js/engine.js differs from backup");
+  assert.ok(scores.every((s) => s === scores[0]), "scores: " + scores.join(","));
+  assert.strictEqual(scores[0], 9 * engine.timedPoints(12000));
+  // 5 題答對：前 5 或後 5 一樣分
+  const first = playTimed(Array.from({ length: 10 }, (_, i) => [i < 5, 0])).result().score;
+  const last = playTimed(Array.from({ length: 10 }, (_, i) => [i >= 5, 0])).result().score;
+  assert.strictEqual(first, 500);
+  assert.strictEqual(last, 500);
+});
+
+test("engine: perfect fast game = 1000 max; cards don't change points; streak still counted", () => {
+  const perfect = playTimed(Array.from({ length: 10 }, () => [true, 0]));
+  assert.deepStrictEqual([perfect.result().score, perfect.result().bestStreak], [1000, 10]);
+  const withCards = playTimed(Array.from({ length: 10 }, () => [true, 0]), { useCards: true });
+  assert.strictEqual(withCards.result().score, 1000);
+  assert.ok(withCards.result().history.every((h) => h.points === 100));
+  const slow = playTimed([[true, 0], [true, 0], [false, 0], [true, 0], [true, 0], [true, 0], [true, 16000], [true, 0], [true, 0], [true, 0]]);
+  assert.strictEqual(slow.result().bestStreak, 3);
+  assert.strictEqual(slow.result().score, 800);
+});
+
+test("engine: v10 timed snapshot restores; v9 snapshot with streak bonus is rejected (fresh game)", () => {
+  const bank = fullBank();
+  let now = 5000000;
+  const game = engine.createSolo({ bank, rng: seeded(3), mode: "timed", now });
+  for (let i = 0; i < 4; i++) {
+    const idx = game.current().options.findIndex((o) => o.answerIndex === 0);
+    now += 1000;
+    game.answer(idx, now);
+    game.next(now);
+  }
+  const snap = JSON.parse(JSON.stringify(game.snapshot()));
+  const restored = engine.restoreSolo({ snapshot: snap, bank, now });
+  assert.ok(restored);
+  assert.strictEqual(restored.state().score, game.state().score);
+  assert.strictEqual(restored.state().streak, 4);
+  // v9：第 3、4 題有 ×1.2 加成
+  const old = JSON.parse(JSON.stringify(snap));
+  old.history[2].points = Math.round(old.history[2].points * 1.2);
+  old.history[3].points = Math.round(old.history[3].points * 1.2);
+  assert.strictEqual(engine.restoreSolo({ snapshot: old, bank, now }), null);
+});
+
+test("party scored: totals without streak bonus, team averages, max 1000", () => {
+  let s = start(make("scored", 3));
+  for (let i = 0; i < 10; i++) s = advance(playRound(s, { p1: true, p2: i % 2 === 0, p3: false }, 0));
+  const r = party.result(s);
+  assert.deepStrictEqual(r.standings.map((e) => [e.seat, e.score]), [["p1", 1000], ["p2", 500], ["p3", 0]]);
+  assert.strictEqual(r.standings[0].bestStreak, 10);
+  let t = start(make("team", 4, { teams: ["A", "A", "B", "B"] }));
+  for (let i = 0; i < 10; i++) t = advance(playRound(t, { p1: true, p2: i < 5, p3: i >= 5, p4: i >= 5 }, 0));
+  const scores = Object.fromEntries(Object.entries(t.players).map(([seat, p]) => [seat, p.score]));
+  assert.deepStrictEqual(scores, { p1: 1000, p2: 500, p3: 500, p4: 500 });
+});
+
+test("store: scoring migration clears old timed board and timedBest once, keeps everything else", () => {
+  const oldStats = {
+    solo: { games: 5, answered: 50, correct: 40, bestStreak: 7, timedBest: 1340, categories: { general: { answered: 10, correct: 8 } }, lastKey: "k" },
+    duel: { wins: 2, losses: 1, draws: 0, recent: [{ opponent: "A", opponentSeat: "p2", me: 50, them: 40, outcome: "win", date: "x" }], keys: ["d1"] },
+    party: { games: 1, wins: 1, modes: { survival: 0, scored: 1, team: 0 }, survivalBest: 0,
+      recent: [{ mode: "scored", rank: 1, players: 3, outcome: "win", score: 1340, date: "y" }], keys: ["p1"] },
+    days: { last: "2026-12-27", current: 3, best: 4 },
+  };
+  const legacy = JSON.stringify([{ name: "old", score: 90 }]);
+  let store = freshStore({
+    "qq.timedScores": JSON.stringify([{ id: "a", name: "x", score: 1340 }, { id: "b", name: "y", score: 600 }]),
+    "qq.stats": JSON.stringify(oldStats),
+    "highScores": legacy,
+    "qq.lastResult": JSON.stringify({ mode: "timed", score: 1340 }),
+  });
+  const storage = globalThis.localStorage;
+  assert.deepStrictEqual(store.getTimedScores(), []);
+  const stats = store.getStats();
+  assert.strictEqual(stats.solo.timedBest, 0);
+  assert.deepStrictEqual([stats.solo.games, stats.solo.answered, stats.solo.correct, stats.solo.bestStreak], [5, 50, 40, 7]);
+  assert.deepStrictEqual(stats.solo.categories.general, { answered: 10, correct: 8 });
+  assert.deepStrictEqual([stats.duel.wins, stats.duel.recent.length], [2, 1]);
+  assert.deepStrictEqual([stats.party.games, stats.party.recent.length, stats.party.recent[0].score], [1, 1, 1340]);
+  assert.deepStrictEqual(stats.days, { last: "2026-12-27", current: 3, best: 4 });
+  assert.strictEqual(storage.getItem("highScores"), legacy);
+  assert.strictEqual(store.getHighScores().length, 1);
+  assert.strictEqual(JSON.parse(storage.getItem("qq.lastResult")), null);
+  assert.strictEqual(storage.getItem("qq.scoring"), "2");
+
+  // 新成績：重新載入（再跑一次 store.js）不會再清
+  assert.strictEqual(store.addTimedScore({ name: "new", score: 870 }).rank, 1);
+  assert.strictEqual(store.recordSolo({ answers: [{ correct: true, category: "general" }], bestStreak: 1, key: "g2", timedScore: 870 }), true);
+  assert.strictEqual(store.migrateScoring(), false);
+  store = freshStore({ ...storage.data });
+  assert.deepStrictEqual(store.getTimedScores().map((e) => e.score), [870]);
+  assert.strictEqual(store.getStats().solo.timedBest, 870);
+  assert.strictEqual(store.getStats().party.recent[0].score, 1340, "party history kept");
+  assert.strictEqual(store.addTimedScore({ name: "x", score: 1001 }).rank, null, "over 1000 rejected");
+});
+
+test("store: fresh install just writes the marker", () => {
+  const store = freshStore({});
+  assert.strictEqual(globalThis.localStorage.getItem("qq.scoring"), "2");
+  assert.deepStrictEqual(store.getTimedScores(), []);
+  assert.strictEqual(globalThis.localStorage.getItem("qq.stats"), null);
 });
 
 // ---- 執行 ----

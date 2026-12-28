@@ -58,7 +58,7 @@
   // 計時挑戰一開局就存：第 1 題重新整理也接續同一個截止時間，不能靠重新整理重抽題目、重拿 15 秒
   if (!resumed && timed) saveProgress();
 
-  let answered = lastAnswer(); // { optionIndex, correct, correctIndex, points }；計時挑戰另有 timedOut、multiplier、ms
+  let answered = lastAnswer(); // { optionIndex, correct, correctIndex, points }；計時挑戰另有 timedOut、ms
   let armedCard = null; // 已點第一下的救援卡
   let swapUnavailable = false;
   let announce = null; // 回傳播報文字的函式，換語言時可以重新產生
@@ -79,7 +79,6 @@
     if (timed) {
       answer.timedOut = entry.timedOut;
       answer.ms = entry.ms;
-      answer.multiplier = entry.correct ? QQ.engine.streakMultiplier(state.streak, entry.cards.length > 0) : 1;
     }
     return answer;
   }
@@ -151,11 +150,7 @@
     $("result").dataset.correct = String(answered.correct);
     $("resultIcon").replaceChildren(icon(answered.correct ? "check" : "cross"));
     if (answered.correct) {
-      $("resultTitle").textContent = !timed
-        ? t("game.right", { n: answered.points })
-        : answered.multiplier > 1
-          ? t("game.rightBonus", { n: answered.points, m: answered.multiplier })
-          : t("game.rightTimed", { n: answered.points });
+      $("resultTitle").textContent = t(timed ? "game.rightTimed" : "game.right", { n: answered.points });
       $("resultDetail").textContent = state.streak >= 2 ? t("game.streak", { n: state.streak }) : "";
     } else {
       $("resultTitle").textContent = t(answered.timedOut ? "game.timeUp" : "game.wrong");

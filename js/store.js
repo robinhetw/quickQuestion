@@ -7,9 +7,10 @@
     seen: "qq.seen",
     lastResult: "qq.lastResult",
     highScores: "highScores", // 舊版（不限時、滿分 100）的排行榜。練習模式不再寫入，紀錄頁唯讀顯示
-    timedScores: "qq.timedScores", // 計時挑戰的排行榜（滿分 1500）
+    timedScores: "qq.timedScores", // 計時挑戰的排行榜（滿分 1000）
     game: "qq.game", // 進行中的個人遊戲，放在 sessionStorage：只屬於這個分頁
     stats: "qq.stats", // 紀錄頁：個人統計、雙人戰績、多人戰績、每日連續
+    scoring: "qq.scoring", // 計時挑戰計分規則的版本，見 migrateScoring
   };
   const LANGS = ["zh", "en"];
   // 第一次來、還沒選過語言時，照瀏覽器的偏好語言決定：清單裡先出現中文就用中文，否則用英文。
@@ -30,8 +31,12 @@
   const MAX_HIGH_SCORES = 10;
   const POINTS = 10;
   const MAX_SCORE = 100;
-  const MAX_TIMED_SCORE = 1500; // 10 題 × 最高 150 分（與 engine.MAX_TIMED_SCORE 相同）
+  const MAX_TIMED_SCORE = 1000; // 10 題 × 最高 100 分（與 engine.MAX_TIMED_SCORE 相同）
+  const MAX_TIMED_POINTS = 100; // 計時挑戰一題最多 100 分
+  // 多人戰績裡 v9（有連對加成，最高 1340）記下的計分混戰／團隊對抗分數照樣保留，所以範圍放寬到舊的上限
+  const MAX_PARTY_SCORE = 1500;
   const TIME_LIMIT_MS = 15000;
+  const SCORING_VERSION = 2; // 2：v10 取消連對加成（滿分 1000）。沒有標記的是舊規則（滿分 1500）
 
   // 瀏覽器停用儲存時，連讀取 root.localStorage 都可能拋錯，所以放在 try 內。
   function read(key, area = "localStorage") {
@@ -151,7 +156,7 @@
   // 計時挑戰：多了用掉的毫秒數與這題分數；時間到的 chosenAnswerIndex 是 null
   function isTimedEntry(entry) {
     if (!isObject(entry) || typeof entry.questionId !== "string" || typeof entry.correct !== "boolean") return false;
-    if (!isIntegerIn(entry.ms, 0, TIME_LIMIT_MS) || !isIntegerIn(entry.points, 0, 150)) return false;
+    if (!isIntegerIn(entry.ms, 0, TIME_LIMIT_MS) || !isIntegerIn(entry.points, 0, MAX_TIMED_POINTS)) return false;
     if (entry.timedOut === true) return entry.chosenAnswerIndex === null && !entry.correct && entry.points === 0;
     return entry.timedOut === false && isIntegerIn(entry.chosenAnswerIndex, 0, 3) && (entry.correct || entry.points === 0);
   }
@@ -292,7 +297,7 @@
       if (!isIntegerIn(entry.survived, 0, MAX_SURVIVED) || (entry.outcome !== "win" && entry.outcome !== "loss" && entry.outcome !== "wipeout")) return null;
       clean.survived = entry.survived;
     } else {
-      if (!isIntegerIn(entry.score, 0, MAX_TIMED_SCORE) || entry.outcome === "wipeout") return null;
+      if (!isIntegerIn(entry.score, 0, MAX_PARTY_SCORE) || entry.outcome === "wipeout") return null;
       clean.score = entry.score;
     }
     clean.date = typeof entry.date === "string" ? entry.date : null;
@@ -428,6 +433,27 @@
     return write(KEYS.stats, stats);
   }
 
+  /* v10 取消連對加成：舊規則的計時挑戰排行榜（qq.timedScores）與計時挑戰最高分（qq.stats 的 solo.timedBest）
+     不能和新分數比，只清一次。清完寫下 qq.scoring = 2，之後新規則的成績不會再被清。
+     舊版不限時排行榜（highScores）、其他統計、多人與雙人戰績都不動。回傳這次有沒有清。 */
+  function migrateScoring() {
+    if (read(KEYS.scoring) === SCORING_VERSION) return false;
+    try {
+      root.localStorage.removeItem(KEYS.timedScores);
+    } catch (e) { /* 儲存空間不可用：本來就讀不到舊排行榜 */ }
+    const stored = read(KEYS.stats);
+    if (isObject(stored) && isObject(stored.solo) && stored.solo.timedBest !== undefined) {
+      stored.solo.timedBest = 0;
+      write(KEYS.stats, stored);
+    }
+    const last = read(KEYS.lastResult);
+    if (isObject(last) && last.mode === "timed") write(KEYS.lastResult, null); // 舊規則的成績不能再存進新排行榜
+    write(KEYS.scoring, SCORING_VERSION);
+    return true;
+  }
+
+  migrateScoring();
+
   const store = {
     cleanName,
     getSettings, saveSettings,
@@ -435,7 +461,7 @@
     getLastResult, setLastResult,
     getGame, setGame,
     getHighScores, getTimedScores, addTimedScore,
-    getStats, recordSolo, recordDuel, recordParty, currentStreak, totalGames, dayKey,
+    getStats, recordSolo, recordDuel, recordParty, currentStreak, totalGames, dayKey, migrateScoring,
     STAT_CATEGORIES, MAX_TIMED_SCORE,
   };
 

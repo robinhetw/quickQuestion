@@ -8,7 +8,7 @@
 //   survival 生存淘汰戰：題目不限，答錯或時間到就淘汰；剩一人獲勝，這一題活著的人全錯則「全滅」沒有贏家。
 //            被淘汰的人變「幽靈」，可以繼續作答（只記答對數），不影響勝負，裁判也不等他們。
 //            第 11 題起每題少 1 秒，最少 5 秒。題目分批補：房主每次寫入前呼叫 extend（不需要時原樣回傳）。
-//   scored   計分混戰：10 題、每題 15 秒，計分和個人計時挑戰相同（engine.timedPoints，不用救援卡）。
+//   scored   計分混戰：10 題、每題 15 秒，計分和個人計時挑戰相同（engine.timedPoints：50–100 分，越快越高，沒有連對加成，不用救援卡）。
 //   team     團隊對抗：同 scored，分 A、B 兩隊，比隊員總分的平均。
 //
 // 階段：intro（第一題前準備）→ question（作答）→ reveal（公布）→ 下一題 question … → finished。
@@ -144,8 +144,8 @@
           player.ghost++;
         }
       } else if (correct) {
-        player.streak++;
-        const points = engine.timedPoints(limit - answer.elapsedMs, player.streak, false);
+        player.streak++; // 連對只用來算最長連對，不影響分數
+        const points = engine.timedPoints(limit - answer.elapsedMs);
         answer.points = points;
         player.score += points;
         player.correct++;

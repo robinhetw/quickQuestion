@@ -9,9 +9,8 @@
   const CATEGORIES = ["taiwan", "general", "science", "geography", "history", "animals"]; // 另有 "all"（綜合）
   const MODES = ["practice", "timed"];
 
-  /* 計時挑戰：每題 15 秒，答對得 50 + round(50 × 剩餘時間 / 15 秒)，也就是 50–100 分。
-     連對加成看「含這一題」的連對數：3–4 題 ×1.2、5 題以上 ×1.5；這一題用了救援卡就沒有加成（連對照算）。
-     答錯與時間到都是 0 分、連對歸零。截止時間用牆上時鐘（Date.now）記，切走分頁也照樣倒數。 */
+  /* 計時挑戰：每題 15 秒，答對得 50 + round(50 × 剩餘時間 / 15 秒)，也就是 50–100 分；連對與救援卡都不影響分數。
+     答錯與時間到都是 0 分、連對歸零（連對只用來顯示與統計）。截止時間用牆上時鐘（Date.now）記，切走分頁也照樣倒數。 */
   const TIME_LIMIT_MS = 15000;
   const TIMED_BASE = 50;
   const TIMED_SPEED = 50;
@@ -19,15 +18,9 @@
 
   const clampMs = (ms) => Math.min(TIME_LIMIT_MS, Math.max(0, Math.round(ms)));
 
-  function streakMultiplier(streak, cardUsed) {
-    if (cardUsed) return 1;
-    return streak >= 5 ? 1.5 : streak >= 3 ? 1.2 : 1;
-  }
-
-  // remainingMs：作答當下剩下的毫秒數；streak：含這一題的連對數
-  function timedPoints(remainingMs, streak, cardUsed) {
-    const base = TIMED_BASE + Math.round((TIMED_SPEED * clampMs(remainingMs)) / TIME_LIMIT_MS);
-    return Math.round(base * streakMultiplier(streak, cardUsed));
+  // remainingMs：作答當下剩下的毫秒數
+  function timedPoints(remainingMs) {
+    return TIMED_BASE + Math.round((TIMED_SPEED * clampMs(remainingMs)) / TIME_LIMIT_MS);
   }
 
   function shuffle(array, rng = Math.random) {
@@ -73,21 +66,15 @@
   const isUniqueStrings = (value) =>
     Array.isArray(value) && value.every((item) => typeof item === "string") && new Set(value).size === value.length;
 
-  // 計時挑戰的每一題：ms 是用掉的毫秒數，points 要和 ms、連對、救援卡算出來的一致
+  // 計時挑戰的每一題：ms 是用掉的毫秒數，points 要和 ms 算出來的一致。
+  // v9 以前有連對加成，存下來的加成分數不合現在的規則，整局不接續（畫面改開新的一局）。
   function validTimedHistory(history) {
-    let streak = 0;
     return history.every((entry) => {
       if (!Number.isInteger(entry.ms) || entry.ms < 0 || entry.ms > TIME_LIMIT_MS || typeof entry.timedOut !== "boolean") return false;
       if (entry.timedOut) {
-        streak = 0;
         return entry.chosenAnswerIndex === null && entry.correct === false && entry.ms === TIME_LIMIT_MS && entry.points === 0;
       }
-      if (!entry.correct) {
-        streak = 0;
-        return entry.points === 0;
-      }
-      streak++;
-      return entry.points === timedPoints(TIME_LIMIT_MS - entry.ms, streak, entry.cards.length > 0);
+      return entry.points === (entry.correct ? timedPoints(TIME_LIMIT_MS - entry.ms) : 0);
     });
   }
 
@@ -214,19 +201,16 @@
       const correct = Boolean(chosen) && chosen.answerIndex === CORRECT_ANSWER;
       const entry = { questionId: questions[index].id, chosenAnswerIndex: chosen ? chosen.answerIndex : null, correct, cards };
       let points = correct ? POINTS : 0;
-      let multiplier = 1;
       if (timed) {
         const remaining = chosen ? timeLeft(now) : 0;
-        const nextStreak = correct ? streak + 1 : 0;
-        multiplier = correct ? streakMultiplier(nextStreak, cards.length > 0) : 1;
-        points = correct ? timedPoints(remaining, nextStreak, cards.length > 0) : 0;
+        points = correct ? timedPoints(remaining) : 0;
         Object.assign(entry, { ms: TIME_LIMIT_MS - remaining, points, timedOut: !chosen });
       }
       tally(correct, points);
       history.push(entry);
       phase = "revealed";
       const outcome = { correct, correctIndex: options.findIndex((o) => o.answerIndex === CORRECT_ANSWER), points };
-      if (timed) Object.assign(outcome, { timedOut: !chosen, multiplier, ms: entry.ms });
+      if (timed) Object.assign(outcome, { timedOut: !chosen, ms: entry.ms });
       return outcome;
     }
 
@@ -270,7 +254,7 @@
         return applied;
       },
 
-      // 回傳 { correct, correctIndex, points }；計時挑戰另有 timedOut、multiplier、ms。
+      // 回傳 { correct, correctIndex, points }；計時挑戰另有 timedOut、ms。
       // 計時挑戰超過截止時間才作答，算時間到。
       answer(optionIndex, now = Date.now()) {
         const chosen = options[optionIndex];
@@ -329,11 +313,11 @@
     };
   }
 
-  const MAX_TIMED_SCORE = QUESTIONS_PER_GAME * timedPoints(TIME_LIMIT_MS, 5, false); // 1500
+  const MAX_TIMED_SCORE = QUESTIONS_PER_GAME * timedPoints(TIME_LIMIT_MS); // 1000
 
   const engine = {
     QUESTIONS_PER_GAME, POINTS, CATEGORIES, MODES, TIME_LIMIT_MS, MAX_TIMED_SCORE,
-    shuffle, bankFor, pickQuestions, createSolo, restoreSolo, timedPoints, streakMultiplier,
+    shuffle, bankFor, pickQuestions, createSolo, restoreSolo, timedPoints,
   };
 
   root.QQ = root.QQ || {};

@@ -3,7 +3,7 @@
 // 但新增或刪除頁面、js、css、圖片、音效時，要同步修改 sw.js 裡的檔案清單。
 (function (root) {
   "use strict";
-  const version = "9";
+  const version = "10";
   root.QQ = root.QQ || {};
   root.QQ.version = version;
   if (typeof module !== "undefined" && module.exports) module.exports = version;
