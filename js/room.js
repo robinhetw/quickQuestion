@@ -1122,6 +1122,9 @@
     randomCode,
     RoomError,
     createFakeServer,
+    // 多人房間（party-room.js）共用：同一套 Firebase 連線與名字清理
+    createFirebaseBackend,
+    cleanName,
     CATEGORIES,
     REACTION_COUNT,
     ROOM_TTL_MS,

@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW" data-page="party" data-music="scene">
+  <head>
+    <script src="js/frame.js?v=9"></script>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f3f6ff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0c1328" media="(prefers-color-scheme: dark)" />
+    <title>連線對戰｜快問快答</title>
+    <meta name="description" content="點開連結加入房間，2–8 人用手機一起搶答常識題。" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="一起來玩快問快答！" />
+    <meta property="og:description" content="點開連結加入房間，2–8 人用手機一起搶答常識題。" />
+    <meta property="og:image" content="https://robinhetw.github.io/quickQuestion/images/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="apple-mobile-web-app-title" content="快問快答" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="48x48" href="images/favicon.png" />
+    <link rel="apple-touch-icon" href="images/apple-touch-icon.png" />
+    <link rel="stylesheet" href="css/app.css?v=9" />
+    <link rel="stylesheet" href="css/duel.css?v=9" />
+    <link rel="stylesheet" href="css/party.css?v=9" />
+  </head>
+  <body data-screen="busy">
+    <header class="top">
+      <a class="tool" id="back" href="home.html" data-icon="back"></a>
+      <p id="number" class="top-title"></p>
+    </header>
+
+    <div id="banner" class="banner" hidden>
+      <span id="bannerText" role="status"></span>
+    </div>
+
+    <!-- 選擇 -->
+    <main id="screen-menu" class="page menu-page" hidden>
+      <h1 tabindex="-1" data-i18n="online.heading"></h1>
+      <p class="page-sub" data-i18n="online.lead"></p>
+      <h2 class="choice-heading" data-i18n="online.pick"></h2>
+      <ul class="choices">
+        <li>
+          <a id="goDuel" class="choice" href="duel.html">
+            <span class="choice-icon" aria-hidden="true">⚔️</span>
+            <span class="choice-text">
+              <span class="choice-name" data-i18n="online.duel"></span>
+              <span class="choice-hint" data-i18n="online.duelHint"></span>
+            </span>
+          </a>
+        </li>
+        <li>
+          <button class="choice" type="button" data-create="survival">
+            <span class="choice-icon" aria-hidden="true">🛡️</span>
+            <span class="choice-text">
+              <span class="choice-name" data-mode-name="survival"></span>
+              <span class="choice-hint" data-mode-hint="survival"></span>
+            </span>
+          </button>
+        </li>
+        <li>
+          <button class="choice" type="button" data-create="scored">
+            <span class="choice-icon" aria-hidden="true">🏁</span>
+            <span class="choice-text">
+              <span class="choice-name" data-mode-name="scored"></span>
+              <span class="choice-hint" data-mode-hint="scored"></span>
+            </span>
+          </button>
+        </li>
+        <li>
+          <button class="choice" type="button" data-create="team">
+            <span class="choice-icon" aria-hidden="true">🤝</span>
+            <span class="choice-text">
+              <span class="choice-name" data-mode-name="team"></span>
+              <span class="choice-hint" data-mode-hint="team"></span>
+            </span>
+          </button>
+        </li>
+      </ul>
+      <form id="lookupForm" class="lookup" novalidate>
+        <label class="field-name" for="lookupCode" data-i18n="online.joinCode"></label>
+        <div class="lookup-row">
+          <input id="lookupCode" class="input code-input" type="text" inputmode="numeric" maxlength="9" autocomplete="off" aria-describedby="lookupHint lookupError" />
+          <button id="lookupGo" class="btn btn-primary" type="submit" data-i18n="party.joinGo"></button>
+        </div>
+        <span id="lookupHint" class="field-hint" data-i18n="online.joinHint"></span>
+        <p id="lookupError" class="field-error" role="alert" hidden></p>
+      </form>
+    </main>
+
+    <!-- 建立房間 -->
+    <main id="screen-create" class="page" hidden>
+      <h1 tabindex="-1" data-i18n="party.create"></h1>
+      <form id="createForm" novalidate>
+        <fieldset class="modes">
+          <legend data-i18n="party.mode"></legend>
+          <div id="createModes" class="mode-list"></div>
+        </fieldset>
+        <div class="form-field">
+          <label class="field-name" for="createName" data-i18n="duel.name"></label>
+          <input id="createName" class="input" type="text" maxlength="12" autocomplete="nickname" aria-describedby="createNameHint" />
+          <span id="createNameHint" class="field-hint" data-i18n="party.nameHint"></span>
+        </div>
+        <p class="field-hint form-note" data-i18n="party.createNote"></p>
+        <p id="createError" class="field-error" role="alert" hidden></p>
+        <button class="btn btn-primary btn-large form-go" type="submit" data-i18n="party.createGo"></button>
+      </form>
+    </main>
+
+    <!-- 加入房間 -->
+    <main id="screen-join" class="page" hidden>
+      <h1 id="joinHeading" tabindex="-1"></h1>
+      <form id="joinForm" novalidate>
+        <div id="codeField" class="form-field">
+          <label class="field-name" for="code" data-i18n="duel.code"></label>
+          <input id="code" class="input code-input" type="text" inputmode="numeric" maxlength="9" autocomplete="off" aria-describedby="codeHint" />
+          <span id="codeHint" class="field-hint" data-i18n="party.codeHint"></span>
+        </div>
+        <div class="form-field">
+          <label class="field-name" for="joinName" data-i18n="duel.name"></label>
+          <input id="joinName" class="input" type="text" maxlength="12" autocomplete="nickname" aria-describedby="joinNameHint" />
+          <span id="joinNameHint" class="field-hint" data-i18n="party.nameHint"></span>
+        </div>
+        <p id="joinError" class="field-error" role="alert" hidden></p>
+        <button class="btn btn-primary btn-large form-go" type="submit" data-i18n="party.joinGo"></button>
+        <button id="otherCode" class="btn btn-text" type="button" data-i18n="duel.otherCode" hidden></button>
+      </form>
+    </main>
+
+    <!-- 等待連線 -->
+    <main id="screen-busy" class="page" hidden>
+      <div class="blank" role="status">
+        <span class="spinner" aria-hidden="true"></span>
+        <p id="busyText"></p>
+      </div>
+    </main>
+
+    <!-- 大廳 -->
+    <main id="screen-lobby" class="page" hidden>
+      <h1 id="lobbyHeading" tabindex="-1"></h1>
+      <details id="invite" class="invite-box">
+        <summary><span data-i18n="party.invite"></span><strong id="roomCode" class="code-chip"></strong></summary>
+        <div class="invite">
+          <div id="qr" class="qr" role="img"></div>
+          <button id="share" class="btn btn-tonal" type="button" data-i18n="duel.share"></button>
+          <p id="localNote" class="group-hint" data-i18n="duel.localNote" hidden></p>
+        </div>
+      </details>
+
+      <section class="roster-area" aria-labelledby="rosterHeading">
+        <div class="roster-head">
+          <h2 id="rosterHeading"></h2>
+          <button id="shuffle" class="btn btn-small" type="button" data-i18n="party.shuffle" hidden></button>
+        </div>
+        <div id="roster" class="roster"></div>
+        <p id="watchersLine" class="watchers" hidden></p>
+      </section>
+
+      <section id="hostControls" class="setup panel" aria-labelledby="setupHeading">
+        <h2 id="setupHeading" data-i18n="party.setup"></h2>
+        <div class="field field-stack">
+          <span id="lobbyModeName" class="field-name" data-i18n="party.mode"></span>
+          <div id="lobbyModes" class="segments mode-segments" role="radiogroup" aria-labelledby="lobbyModeName"></div>
+        </div>
+        <div class="field">
+          <label class="field-name" for="category" data-i18n="home.category"></label>
+          <select id="category" class="select"></select>
+        </div>
+        <div class="field">
+          <div class="field-text">
+            <label class="field-name" for="revealSeconds" data-i18n="duel.reveal"></label>
+            <span id="revealHint" class="field-hint" data-i18n="party.revealHint"></span>
+          </div>
+          <div class="stepper" id="revealStepper">
+            <button type="button" data-i18n-label="set.less"><span aria-hidden="true">−</span></button>
+            <input id="revealSeconds" type="number" inputmode="numeric" min="3" max="30" step="1" aria-describedby="revealHint" />
+            <button type="button" data-i18n-label="set.more"><span aria-hidden="true">+</span></button>
+          </div>
+        </div>
+      </section>
+
+      <section class="rules" aria-labelledby="rulesHeading">
+        <h2 id="rulesHeading"><span id="rulesIcon" aria-hidden="true"></span> <span id="rulesMode"></span></h2>
+        <ul id="rulesList"></ul>
+      </section>
+
+
+      <div class="dock lobby-dock">
+        <p id="lobbyNote" class="card-note" role="status"></p>
+        <button id="lobbyGo" class="btn btn-primary btn-large" type="button" data-i18n="party.start"></button>
+      </div>
+    </main>
+
+    <!-- 比賽 -->
+    <main id="screen-play" class="page game duel party-play" hidden>
+      <p id="watchBanner" class="role-banner watch" role="status" hidden></p>
+      <p id="ghostBanner" class="role-banner ghost" role="status" hidden></p>
+      <div class="party-hud">
+        <p id="hudLeft" class="hud-item"></p>
+        <p id="limitTag" class="limit-tag" hidden></p>
+        <p id="hudRight" class="hud-item hud-end"></p>
+      </div>
+      <div id="clock" class="clock" role="timer">
+        <div class="clock-track" id="clockTrack"></div>
+        <span id="clockText" class="clock-text"></span>
+      </div>
+
+      <div id="curtain" class="curtain" hidden>
+        <p id="curtainBig" class="curtain-big"></p>
+        <p id="curtainSmall" class="curtain-small"></p>
+      </div>
+
+      <div id="board">
+        <div id="bubble" class="bubble">
+          <p class="bubble-category"><span id="category2"></span></p>
+          <h1 id="question" tabindex="-1"></h1>
+        </div>
+        <div id="options" class="options" role="group" data-i18n-label="game.options"></div>
+      </div>
+
+      <div id="dock" class="dock duel-dock">
+        <p id="status" class="status"></p>
+        <div id="reveal" class="reveal">
+          <p id="decided" class="decided" hidden></p>
+          <div id="roundBox" class="round-box"></div>
+          <p id="nextNote" class="next-note"></p>
+        </div>
+      </div>
+      <p id="live" class="sr-only" aria-live="polite"></p>
+    </main>
+
+    <!-- 結算 -->
+    <main id="screen-end" class="page" hidden>
+      <div id="verdict" class="bubble summary verdict">
+        <h1 id="verdictTitle" tabindex="-1"></h1>
+        <p id="verdictSub" class="summary-verdict"></p>
+      </div>
+      <div id="teamScores" class="team-scores" hidden></div>
+      <table class="standings">
+        <caption class="sr-only" data-i18n="party.end.standings"></caption>
+        <thead id="standHead"></thead>
+        <tbody id="standBody"></tbody>
+      </table>
+      <div class="again">
+        <p id="againNote" class="card-note" role="status"></p>
+        <div class="actions">
+          <button id="again" class="btn btn-primary" type="button"></button>
+          <button id="endLeave" class="btn" type="button" data-i18n="party.leave"></button>
+        </div>
+      </div>
+    </main>
+
+    <!-- 房間關閉、換分頁、連不上 -->
+    <main id="screen-stopped" class="page" hidden>
+      <div class="blank">
+        <h1 id="stoppedTitle" tabindex="-1"></h1>
+        <p id="stoppedBody"></p>
+        <button id="stoppedRetry" class="btn btn-primary" type="button"></button>
+        <button id="stoppedMenu" class="btn" type="button" data-i18n="online.heading"></button>
+      </div>
+    </main>
+
+    <footer class="foot"></footer>
+    <p id="toast" class="toast" role="status"></p>
+
+    <dialog id="leaveDialog" class="dialog" aria-labelledby="leaveTitle">
+      <h2 id="leaveTitle" data-i18n="party.leaveTitle"></h2>
+      <p id="leaveBody"></p>
+      <div class="dialog-actions">
+        <button id="leaveNo" class="btn btn-primary" type="button" data-i18n="duel.leaveNo"></button>
+        <button id="leaveYes" class="btn" type="button" data-i18n="duel.leaveYes"></button>
+      </div>
+    </dialog>
+
+    <dialog id="switchDialog" class="dialog" aria-labelledby="switchTitle">
+      <h2 id="switchTitle"></h2>
+      <p id="switchBody"></p>
+      <div class="dialog-actions">
+        <button id="switchNo" class="btn btn-primary" type="button"></button>
+        <button id="switchYes" class="btn" type="button"></button>
+      </div>
+    </dialog>
+
+    <script src="js/version.js?v=9"></script>
+    <script src="js/engine.js?v=9"></script>
+    <script src="js/questions.js?v=9"></script>
+    <script src="js/store.js?v=9"></script>
+    <script src="js/i18n.js?v=9"></script>
+    <script src="js/audio.js?v=9"></script>
+    <script src="js/ui.js?v=9"></script>
+    <script src="js/fx.js?v=9"></script>
+    <script src="js/duel.js?v=9"></script>
+    <script src="js/party.js?v=9"></script>
+    <script src="js/firebase-config.js?v=9"></script>
+    <script src="js/room.js?v=9"></script>
+    <script src="js/party-room.js?v=9"></script>
+    <script src="js/qr.js?v=9"></script>
+    <script src="js/duel-common.js?v=9"></script>
+    <script src="js/party-page.js?v=9"></script>
+  </body>
+</html>

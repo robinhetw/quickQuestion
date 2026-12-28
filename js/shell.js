@@ -3,7 +3,7 @@
 (function () {
   "use strict";
   // 只開放網站自己的頁面，# 後面不能被拿來載入別的網站
-  const PAGES = /^(home|game|end|highscores|settings|duel)\.html(\?[^#]*)?$/;
+  const PAGES = /^(home|game|end|highscores|settings|duel|party)\.html(\?[^#]*)?$/;
   const HOME = "home.html";
 
   // 外框不該被放進另一個外框（例如頁面連回 index.html）：直接換成首頁

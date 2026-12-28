@@ -3,17 +3,20 @@
 一款手機優先的常識問答網頁遊戲，中英文介面，可安裝到主畫面（PWA）。
 
 - 線上試玩：<https://robinhetw.github.io/quickQuestion/>
-- 純 HTML／CSS／JavaScript，不需要建置工具；雙人連線使用 Firebase。
+- 純 HTML／CSS／JavaScript，不需要建置工具；連線對戰使用 Firebase。
 
 ## 遊戲內容
 
 - **計時挑戰**（個人）：一局 10 題、每題 15 秒，答得越快分數越高，有連對加成，成績進排行榜。
 - **練習**（個人）：一局 10 題、不限時間，答對一題 10 分，不列入排行榜。
-- **題目分類**：綜合、台灣、一般常識、科學、地理、歷史、動物；首頁選一次，計時挑戰、練習和雙人遊戲共用。
-- **雙人遊戲**：兩支手機用 6 位數房號（或 QR code、邀請連結）連線對戰，有「同時作答」與「搶答」兩種模式。
-- **紀錄**：計時挑戰排行榜（前 10 名；以前不限時版本的舊排行榜收在下方「練習模式舊紀錄」，只讀）、個人統計（兩種個人模式合計的答對率、各分類表現、最長連對，以及計時挑戰最高分）、雙人戰績（勝／敗／和，含「棄權」標記）、每日連續遊玩天數。完成第一局後，首頁會顯示紀錄摘要。
+- **題目分類**：綜合、台灣、一般常識、科學、地理、歷史、動物；首頁選一次，計時挑戰、練習和連線對戰共用。
+- **連線對戰**（首頁「連線對戰」→ `party.html` 選擇畫面）：
+  - **雙人對決**：兩支手機用 6 位數房號（或 QR code、邀請連結 `duel.html?room=`）連線對戰，有「同時作答」與「搶答」兩種模式。
+  - **多人（2–8 人）**：生存淘汰戰、計分混戰、團隊對抗，房號、QR code 或邀請連結 `party.html?room=` 加入。
+  - 選擇畫面的「輸入房號加入」雙人與多人房號都能用，會自動帶到對的頁面。
+- **紀錄**：計時挑戰排行榜（前 10 名；以前不限時版本的舊排行榜收在下方「練習模式舊紀錄」，只讀）、個人統計（兩種個人模式合計的答對率、各分類表現、最長連對，以及計時挑戰最高分）、雙人戰績（勝／敗／和，含「棄權」標記）、多人戰績（「多人」分頁：場數、勝場、各玩法場數、生存戰最多撐過幾題、最近 10 場）、每日連續遊玩天數（多人場次也算）。完成第一局後，首頁會顯示紀錄摘要。
 - **自動下一題**：計時挑戰與練習公布答案 3 秒後自動繼續。滑鼠停在結果列、用鍵盤把焦點移進結果列、或切換分頁時會暫停；可在「設定」關閉。
-- **離線遊玩**：第一次連線開啟後，個人遊戲、設定與紀錄都能離線使用（service worker）。雙人遊戲需要網路，離線時會顯示提示。
+- **離線遊玩**：第一次連線開啟後，個人遊戲、設定與紀錄都能離線使用（service worker）。連線對戰需要網路，離線時會顯示提示。
 - **設定**：名字、救援卡開關、音效、背景音樂與音量、自動下一題、語言、雙人遊戲的作答／公布秒數、對戰表情。
 
 ## 玩法
@@ -60,6 +63,17 @@
 - 作答秒數 5–60 秒（預設 15）、公布答案 3–30 秒（預設 10），在建立房間時設定。
 - 斷線可在 30 秒內回到房間；房主斷線超過 30 秒，房客可以宣告獲勝。對手中途離開或斷線判輸的局，戰績會加上「棄權」標記。
 
+### 多人連線對戰（2–8 人）
+
+房主建立房間時選玩法，進房後還可以改玩法、分類、公布答案秒數（3–30 秒）與分隊。至少 2 人、所有人在線才能開始。多人玩法**沒有救援卡**。
+
+- **生存淘汰戰**：題目出到分出勝負為止。答錯或時間到就淘汰，最後留下的人獲勝。每題 15 秒，第 11 題起每題少 1 秒，最少 5 秒。還活著的人在同一題全部答錯（或時間到）就是「全軍覆沒」，沒有人獲勝。被淘汰的人變成幽靈，可以繼續作答（只記答對數），不影響勝負。
+- **計分混戰**：一局 10 題、每題 15 秒，計分和個人計時挑戰相同（50–100 分，越快越高，連對加成），總分最高的人獲勝；同分第一算平手。
+- **團隊對抗**：分成 A、B 兩隊，計分同計分混戰，比兩隊隊員分數的**平均**，人數不同也公平。
+- **觀戰**：比賽中才進來的人先觀戰，下一局開始前自動入座（有空位時）。
+- **斷線**：玩家斷線 15 秒就離開這一局（生存戰算淘汰）。房主（第一位玩家）當裁判，房主離開或斷線超過 10 秒時比賽結束：還沒分出勝負就是「中止」，不列入紀錄；已分出勝負照常記錄。房主重新連上時也照同樣的規則結束，大家的結果一致。
+- **紀錄**：正常結束的比賽，每支手機各記自己的結果（勝／敗／和／全軍覆沒、名次、分數或撐過的題數）；中止的局、觀戰者（包括比賽結束後才坐進別人空出座位的人）不記。
+
 ## 資料夾結構
 
 ```
@@ -67,14 +81,16 @@ index.html          外框：各頁面在其中的 iframe 切換，背景音樂�
 home.html           首頁
 game.html           個人遊戲
 end.html            個人遊戲結算
-highscores.html     紀錄（排行榜、個人統計、雙人戰績）
+highscores.html     紀錄（排行榜、個人統計、雙人戰績、多人戰績）
 settings.html       設定
-duel.html           雙人遊戲
+duel.html           雙人對決
+party.html          連線對戰：選擇畫面與多人對戰
 sw.js               service worker（離線快取）
 manifest.webmanifest
 css/
   app.css           共用樣式
   duel.css          雙人遊戲樣式
+  party.css         連線對戰選擇畫面與多人對戰樣式
 js/
   version.js        網站版本號（唯一來源）
   shell.js          外框路由，註冊 service worker
@@ -89,6 +105,11 @@ js/
   duel.js           雙人遊戲規則（純邏輯）
   room.js           雙人房間與 Firebase 連線
   duel-page.js、duel-game.js、duel-end.js、duel-reactions.js、duel-common.js、qr.js   雙人遊戲畫面
+  party.js          多人對戰規則（純邏輯）
+  party-room.js     多人房間與 Firebase 連線（本機 ?fake=1 可用假伺服器測試）
+  party-page.js     連線對戰選擇畫面與多人對戰畫面
+tests/              node tests/party.test.js、node tests/party-room.test.js
+database.rules.json Realtime Database 安全規則（雙人 rooms 與多人 parties）
   firebase-config.js  Firebase 網頁設定
 images/             圖示與分享圖
 *.mp3、*.mp4        音效與背景音樂
@@ -118,9 +139,9 @@ python -m http.server 8080
 
 網站只用相對路徑，放在子目錄也能運作。service worker 需要 https，GitHub Pages 已提供。
 
-## Firebase 設定（雙人遊戲）
+## Firebase 設定（連線對戰）
 
-雙人遊戲使用 Firebase **Realtime Database** 與 **匿名登入（Anonymous Authentication）**。
+連線對戰使用 Firebase **Realtime Database** 與 **匿名登入（Anonymous Authentication）**。
 
 > 分類清單（`js/room.js` 的 `CATEGORIES`）要和安全規則允許的分類值一致。新增「台灣」（`taiwan`）後，安全規則也要允許這個值，否則用台灣分類建立房間會被拒絕。所選分類的題目少於 10 題時，房主按開始會提示換分類。
 
@@ -128,22 +149,41 @@ python -m http.server 8080
 2. 啟用 Authentication 的「匿名」登入方式。
 3. 建立 Realtime Database。
 4. 把網頁應用程式的設定（`apiKey`、`authDomain`、`databaseURL`、`projectId` 等）填入 `js/firebase-config.js`。這些值本來就會公開給每個訪客，不是密碼。
-5. 在 Firebase console 設定 Realtime Database 的**安全規則**。真正保護資料的是安全規則；規則檔不在這個 repository 裡，請在 console 設定與維護。
+5. 部署 Realtime Database 的**安全規則**：打開 Firebase console → Realtime Database → 規則，把 repository 裡 `database.rules.json` 的**完整內容**貼上（整份取代原本的規則）後按「發布」。真正保護資料的是安全規則；改了規則檔就要重新貼一次。
 
-`apiKey` 或 `databaseURL` 留空時，雙人遊戲會顯示「還沒開放」，個人遊戲不受影響。Firebase SDK 只有在玩家進入雙人遊戲時才從 gstatic 下載（帶 SRI 驗證）。
+`apiKey` 或 `databaseURL` 留空時，雙人遊戲會顯示「還沒開放」，個人遊戲不受影響。Firebase SDK 只有在玩家進入連線對戰時才從 gstatic 下載（帶 SRI 驗證）。
+
+### 多人房間的資料（`parties/{房號}`）
+
+- `touchedAt`：房主在線時定期更新，超過 1 小時沒更新就過期，房號可被重用。
+- `config`：玩法（survival／scored／team）、分類、公布秒數；只有房主能改，比賽中不能改。
+- `stage`：lobby／playing／done。
+- `seats/p1…p8`：玩家（p1 是房主），`presence/座位`：連線狀態（伺服器時間）。
+- `watchers/{uid}`：觀戰者。
+- `game`：`{ id, state }`，比賽狀態（JSON 字串，最多 100000 字），只有房主寫。
+- `events/座位/題號`：房客的作答，寫一次不能改，時間用伺服器時間；房主依伺服器收到的時間判斷有沒有趕上截止。
+
+細節與權限見 `js/party-room.js` 開頭的說明與 `database.rules.json`。
+
+### 測試
+
+```bash
+node tests/party.test.js        # 多人規則與多人紀錄
+node tests/party-room.test.js   # 多人房間（假伺服器＋模擬時鐘，不需要網路）
+```
 
 ## 版本規則
 
 每次發布前：
 
 1. 把 `js/version.js` 的版本號加一。
-2. 把所有頁面（`index.html`、`home.html`、`game.html`、`end.html`、`highscores.html`、`settings.html`、`duel.html`）裡的 `?v=` 改成相同的數字。
+2. 把所有頁面（`index.html`、`home.html`、`game.html`、`end.html`、`highscores.html`、`settings.html`、`duel.html`、`party.html`）裡的 `?v=` 改成相同的數字。
 
 `sw.js` 會用 `importScripts` 讀取 `js/version.js` 的版本號，快取名稱（`qq-v版本`）與預先快取的 `?v=` 網址會自動跟著換，不需要另外修改；瀏覽器發現 `version.js` 變了就會安裝新的 service worker，並刪除舊快取。
 
 新增或刪除頁面、js、css、圖片或音效時，要同步修改 `sw.js` 裡的檔案清單（`PAGES`、`VERSIONED`、`PLAIN`），否則該檔案不會被預先快取（清單中的檔案不存在時，service worker 會安裝失敗）。
 
-雙人遊戲會比對兩支手機的版本號，版本不同時會提示較舊的一方重新整理。
+連線對戰會比對各支手機的版本號，版本不同時會提示較舊的一方重新整理。
 
 ## 題庫與授權
 

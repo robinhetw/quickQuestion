@@ -1150,14 +1150,16 @@ label {
 .tabs {
   margin-top: 16px;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  grid-auto-flow: column;
   border: 2px solid var(--line-strong);
   border-radius: var(--radius);
 }
 
 .tab {
+  min-width: 0;
   min-height: 48px;
-  padding: 6px 8px;
+  padding: 6px 4px;
   border: 0;
   border-radius: 9px;
   background: none;
@@ -1353,7 +1355,8 @@ label {
   color: var(--bad);
 }
 
-.duel-row[data-outcome="draw"] .duel-outcome {
+.duel-row[data-outcome="draw"] .duel-outcome,
+.duel-row[data-outcome="wipeout"] .duel-outcome {
   background: var(--tint);
   color: var(--on-tint);
 }

@@ -15,11 +15,12 @@ importScripts("js/version.js");
 const VERSION = self.QQ.version;
 const CACHE = "qq-v" + VERSION;
 
-const PAGES = ["./", "index.html", "home.html", "game.html", "end.html", "highscores.html", "settings.html", "duel.html"];
+const PAGES = ["./", "index.html", "home.html", "game.html", "end.html", "highscores.html", "settings.html", "duel.html", "party.html"];
 // 頁面用 ?v= 載入的檔案
 const VERSIONED = [
   "css/app.css",
   "css/duel.css",
+  "css/party.css",
   "js/audio.js",
   "js/duel-common.js",
   "js/duel-end.js",
@@ -36,6 +37,9 @@ const VERSIONED = [
   "js/highscores.js",
   "js/home.js",
   "js/i18n.js",
+  "js/party-page.js",
+  "js/party-room.js",
+  "js/party.js",
   "js/qr.js",
   "js/questions.js",
   "js/room.js",

@@ -1,4 +1,4 @@
-/* 紀錄：排行榜（計時挑戰）、個人統計、雙人戰績三個分頁。剛存的那筆由網址的 ?new=<id> 指定，?tab= 指定分頁。
+/* 紀錄：排行榜（計時挑戰）、個人統計、雙人戰績、多人戰績四個分頁。剛存的那筆由網址的 ?new=<id> 指定，?tab= 指定分頁。
    舊版不限時的排行榜（練習模式以前的成績）收在排行榜下方，只讀。 */
 (function () {
   "use strict";
@@ -73,7 +73,7 @@
     const duels = duel.wins + duel.losses + duel.draws;
     const played = solo.answered > 0;
     $("tiles").replaceChildren(
-      tile(t("rec.games"), t("rec.gamesValue", { n: total }), t("rec.gamesSplit", { s: solo.games, d: duels })),
+      tile(t("rec.games"), t("rec.gamesValue", { n: total }), t("rec.gamesSplit", { s: solo.games, d: duels, p: stats.party.games })),
       tile(
         t("rec.accuracy"),
         played ? percent(solo.correct, solo.answered) : t("rec.none"),
@@ -142,9 +142,41 @@
     $("duelList").replaceChildren(...duel.recent.map(duelRow));
   }
 
+  /* ---- 多人 ---- */
+
+  const PARTY_MODES = ["survival", "scored", "team"];
+
+  function partyRow(entry) {
+    const item = el("li", "duel-row party-row");
+    item.dataset.outcome = entry.outcome;
+    const outcome = el("span", "duel-outcome", t("rec." + entry.outcome));
+    const who = el("span", "duel-who");
+    who.append(el("span", "duel-name", t("party.mode." + entry.mode)));
+    who.append(el("span", "duel-tag", t("rec.partyRank", { rank: entry.rank, n: entry.players })));
+    const date = formatDate(entry.date);
+    if (date) who.append(el("span", "duel-date", date));
+    const value = entry.mode === "survival" ? dayCount("rec.survivedValue", entry.survived) : t("rec.partyScore", { n: entry.score });
+    item.append(outcome, who, el("span", "duel-score", value));
+    return item;
+  }
+
+  function renderParty() {
+    const { party } = stats;
+    $("partyEmpty").hidden = party.games > 0;
+    $("partyBody").hidden = party.games === 0;
+    if (party.games === 0) return;
+    $("partyTiles").replaceChildren(
+      tile(t("rec.partyGames"), t("rec.gamesValue", { n: party.games })),
+      tile(t("rec.partyWins"), String(party.wins), t("rec.partyWinRate", { n: Math.round((party.wins / party.games) * 100) })),
+      wide(tile(t("rec.survivalBest"), party.modes.survival > 0 ? dayCount("rec.survivedValue", party.survivalBest) : t("rec.none")))
+    );
+    $("partyModes").replaceChildren(...PARTY_MODES.map((mode) => tile(t("party.mode." + mode), t("rec.modeCount", { n: party.modes[mode] }))));
+    $("partyList").replaceChildren(...party.recent.map(partyRow));
+  }
+
   /* ---- 分頁：方向鍵切換，Home／End 到頭尾 ---- */
 
-  const TABS = ["board", "stats", "duel"];
+  const TABS = ["board", "stats", "duel", "party"];
   const tabs = TABS.map((name) => $("tab-" + name));
   const wanted = query.get("tab");
   let current = TABS.includes(wanted) && newIndex < 0 && !query.has("missed") ? wanted : "board";
@@ -184,6 +216,7 @@
     renderBoard();
     renderStats();
     renderDuel();
+    renderParty();
   }
 
   QQ.i18n.onChange(render);

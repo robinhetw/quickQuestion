@@ -9,7 +9,7 @@
     highScores: "highScores", // 舊版（不限時、滿分 100）的排行榜。練習模式不再寫入，紀錄頁唯讀顯示
     timedScores: "qq.timedScores", // 計時挑戰的排行榜（滿分 1500）
     game: "qq.game", // 進行中的個人遊戲，放在 sessionStorage：只屬於這個分頁
-    stats: "qq.stats", // 紀錄頁：個人統計、雙人戰績、每日連續
+    stats: "qq.stats", // 紀錄頁：個人統計、雙人戰績、多人戰績、每日連續
   };
   const LANGS = ["zh", "en"];
   // 第一次來、還沒選過語言時，照瀏覽器的偏好語言決定：清單裡先出現中文就用中文，否則用英文。
@@ -242,15 +242,25 @@
      {
        solo: { games, answered, correct, bestStreak, timedBest, categories: { general: { answered, correct }, … }, lastKey },
        duel: { wins, losses, draws, recent: [{ opponent, opponentSeat, me, them, outcome, forfeit, date }], keys: [] },
+       party: { games, wins, modes: { survival, scored, team }, survivalBest,
+                recent: [{ mode, rank, players, outcome, survived | score, date }], keys: [] },
        days: { last: "YYYY-MM-DD"（本地日期）, current, best }
      }
-     solo 包含練習與計時挑戰；timedBest 是計時挑戰的最高分。solo.lastKey 與 duel.keys 用來避免同一局記兩次。
-     舊資料缺少的分類（例如後來加的 taiwan）或欄位視為 0。 */
+     solo 包含練習與計時挑戰；timedBest 是計時挑戰的最高分。solo.lastKey、duel.keys、party.keys 用來避免同一局記兩次。
+     party 是多人連線對戰（生存淘汰戰、計分混戰、團隊對抗）：outcome 是 win / loss / draw / wipeout（全軍覆沒），
+     survivalBest 是生存戰撐過最多的題數；recent 的生存戰記 survived（撐過的題數），其他玩法記 score。
+     舊資料缺少的分類（例如後來加的 taiwan）、欄位或整個 party 視為 0。 */
   const STAT_CATEGORIES = CATEGORIES.filter((name) => name !== "all");
   const OUTCOMES = ["win", "loss", "draw"];
   const MAX_RECENT_DUELS = 10;
   const MAX_DUEL_KEYS = 30;
   const DAY_FORMAT = /^\d{4}-\d{2}-\d{2}$/;
+  const PARTY_MODES = ["survival", "scored", "team"];
+  const PARTY_OUTCOMES = ["win", "loss", "draw", "wipeout"];
+  const MAX_RECENT_PARTIES = 10;
+  const MAX_PARTY_KEYS = 30;
+  const MAX_PARTY_PLAYERS = 8;
+  const MAX_SURVIVED = 9999;
 
   const count = (value) => (Number.isInteger(value) && value >= 0 ? value : 0);
   const objectOr = (value) => (isObject(value) ? value : {});
@@ -271,6 +281,36 @@
       outcome: entry.outcome,
       forfeit: entry.forfeit === true,
       date: typeof entry.date === "string" ? entry.date : null,
+    };
+  }
+
+  function cleanPartyEntry(entry) {
+    if (!isObject(entry) || !PARTY_MODES.includes(entry.mode) || !PARTY_OUTCOMES.includes(entry.outcome)) return null;
+    if (!isIntegerIn(entry.players, 2, MAX_PARTY_PLAYERS) || !isIntegerIn(entry.rank, 1, entry.players)) return null;
+    const clean = { mode: entry.mode, rank: entry.rank, players: entry.players, outcome: entry.outcome };
+    if (entry.mode === "survival") {
+      if (!isIntegerIn(entry.survived, 0, MAX_SURVIVED) || (entry.outcome !== "win" && entry.outcome !== "loss" && entry.outcome !== "wipeout")) return null;
+      clean.survived = entry.survived;
+    } else {
+      if (!isIntegerIn(entry.score, 0, MAX_TIMED_SCORE) || entry.outcome === "wipeout") return null;
+      clean.score = entry.score;
+    }
+    clean.date = typeof entry.date === "string" ? entry.date : null;
+    return clean;
+  }
+
+  function cleanParty(input) {
+    const source = objectOr(input);
+    const modes = objectOr(source.modes);
+    const byMode = Object.fromEntries(PARTY_MODES.map((mode) => [mode, count(modes[mode])]));
+    const games = Math.max(count(source.games), PARTY_MODES.reduce((sum, mode) => sum + byMode[mode], 0));
+    return {
+      games,
+      wins: Math.min(count(source.wins), games),
+      modes: byMode,
+      survivalBest: Math.min(count(source.survivalBest), MAX_SURVIVED),
+      recent: (Array.isArray(source.recent) ? source.recent : []).map(cleanPartyEntry).filter(Boolean).slice(0, MAX_RECENT_PARTIES),
+      keys: cleanIds(source.keys).slice(-MAX_PARTY_KEYS),
     };
   }
 
@@ -298,6 +338,7 @@
         recent: (Array.isArray(duel.recent) ? duel.recent : []).map(cleanDuelEntry).filter(Boolean).slice(0, MAX_RECENT_DUELS),
         keys: cleanIds(duel.keys).slice(-MAX_DUEL_KEYS),
       },
+      party: cleanParty(source.party),
       days: { last, current, best: Math.max(count(days.best), current) },
     };
   }
@@ -329,7 +370,7 @@
     return cleanStats(read(KEYS.stats));
   }
 
-  const totalGames = (stats) => stats.solo.games + stats.duel.wins + stats.duel.losses + stats.duel.draws;
+  const totalGames = (stats) => stats.solo.games + stats.duel.wins + stats.duel.losses + stats.duel.draws + stats.party.games;
 
   // answers：[{ correct, category }]；key 是這一局的識別，相同就不再記。timedScore：計時挑戰的總分（練習不給）。
   // 回傳是否記下並存進去了。
@@ -369,6 +410,24 @@
     return write(KEYS.stats, stats);
   }
 
+  // 多人連線對戰：每支手機記自己的角度（party.recordFor 的結果加上 key）。key（房號:第幾局:開始時間）記過就不再記。
+  // 回傳是否記下並存進去了。
+  function recordParty({ key, mode, outcome, rank, players, survived, score }, now = new Date()) {
+    if (typeof key !== "string" || !key) return false;
+    const entry = cleanPartyEntry({ mode, outcome, rank, players, survived, score, date: now.toISOString() });
+    const stats = getStats();
+    if (!entry || stats.party.keys.includes(key)) return false;
+    const { party } = stats;
+    party.games += 1;
+    if (entry.outcome === "win") party.wins += 1;
+    party.modes[entry.mode] += 1;
+    if (entry.mode === "survival") party.survivalBest = Math.max(party.survivalBest, entry.survived);
+    party.recent = [entry].concat(party.recent).slice(0, MAX_RECENT_PARTIES);
+    party.keys = party.keys.concat(key).slice(-MAX_PARTY_KEYS);
+    playedOn(stats.days, now);
+    return write(KEYS.stats, stats);
+  }
+
   const store = {
     cleanName,
     getSettings, saveSettings,
@@ -376,7 +435,7 @@
     getLastResult, setLastResult,
     getGame, setGame,
     getHighScores, getTimedScores, addTimedScore,
-    getStats, recordSolo, recordDuel, currentStreak, totalGames, dayKey,
+    getStats, recordSolo, recordDuel, recordParty, currentStreak, totalGames, dayKey,
     STAT_CATEGORIES, MAX_TIMED_SCORE,
   };
 
