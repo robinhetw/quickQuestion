@@ -1013,6 +1013,58 @@ test("recordFor: scored win / shared first place is a draw / team win, loss and 
   assert.strictEqual(party.recordFor(e, "p1").outcome, "draw");
 });
 
+test("verdict: scored tie for first -> tied players draw, others see their place (loss), watchers neutral draw", () => {
+  let s = start(make("scored", 4));
+  for (let i = 0; i < 10; i++) s = advance(playRound(s, { p1: i < 5, p2: true, p3: true, p4: false }, 1500));
+  assert.strictEqual(s.phase, "finished");
+  for (const seat of ["p2", "p3"]) {
+    assert.deepStrictEqual(party.verdict(s, seat), { outcome: "draw", title: "draw", rank: 1, top: ["p2", "p3"] });
+  }
+  assert.deepStrictEqual(party.verdict(s, "p1"), { outcome: "loss", title: "place", rank: 3, top: ["p2", "p3"] });
+  assert.deepStrictEqual(party.verdict(s, "p4"), { outcome: "loss", title: "place", rank: 4, top: ["p2", "p3"] });
+  assert.deepStrictEqual(party.verdict(s, null), { outcome: null, title: "draw", rank: null, top: ["p2", "p3"] });
+  // 換了人的座位（uid 不符）只是觀看
+  const withUid = start(party.create({ mode: "scored", players: names(3).map((p, i) => ({ ...p, uid: `u${i}` })), bank: BANK, rng: seeded(1), now: T0 }));
+  let u = withUid;
+  for (let i = 0; i < 10; i++) u = advance(playRound(u, { p1: true, p2: true, p3: false }, 1500));
+  assert.strictEqual(party.verdict(u, "p3", "u2").title, "place");
+  assert.strictEqual(party.verdict(u, "p3", "someone-else").outcome, null);
+  assert.strictEqual(party.verdict(u, "p3", "someone-else").title, "draw");
+  // 戰績和標題一致
+  for (const seat of ["p1", "p2", "p3", "p4"]) assert.strictEqual(party.verdict(s, seat).outcome, party.recordFor(s, seat).outcome);
+});
+
+test("verdict: single winner, team draw / win, survival and aborted unchanged", () => {
+  let s = start(make("scored", 3));
+  for (let i = 0; i < 10; i++) s = advance(playRound(s, { p1: true, p2: i < 5, p3: false }, 1500));
+  assert.deepStrictEqual(party.verdict(s, "p1"), { outcome: "win", title: "youWin", rank: 1, top: [] });
+  assert.deepStrictEqual(party.verdict(s, "p2"), { outcome: "loss", title: "winner", rank: 2, top: [] });
+  assert.strictEqual(party.verdict(s, null).title, "winner");
+
+  let e = start(make("team", 3, { teams: ["A", "B", "A"] }));
+  for (let i = 0; i < 10; i++) e = advance(playRound(e, { p1: true, p2: true, p3: true }, 4000));
+  for (const seat of ["p1", "p2", "p3"]) assert.deepStrictEqual(party.verdict(e, seat), { outcome: "draw", title: "teamDraw", rank: 1, top: [] });
+  assert.deepStrictEqual(party.verdict(e, null), { outcome: null, title: "teamDraw", rank: null, top: [] });
+  let m = start(make("team", 3, { teams: ["A", "B", "A"] }));
+  for (let i = 0; i < 10; i++) m = advance(playRound(m, { p1: true, p2: false, p3: true }, 1500));
+  assert.strictEqual(party.verdict(m, "p2").title, "teamWin");
+  assert.strictEqual(party.verdict(m, "p2").outcome, "loss");
+
+  let v = start(make("survival", 3));
+  v = advance(playRound(v, { p1: true, p2: false, p3: false }));
+  assert.strictEqual(v.phase, "finished");
+  assert.deepStrictEqual(party.verdict(v, "p1"), { outcome: "win", title: "youWin", rank: 1, top: [] });
+  assert.strictEqual(party.verdict(v, "p2").title, "winner");
+  let w = start(make("survival", 2));
+  w = advance(playRound(w, { p1: false, p2: false }));
+  assert.strictEqual(party.verdict(w, "p1").title, "wipeout");
+  assert.strictEqual(party.verdict(w, "p1").outcome, "wipeout");
+
+  const a = party.reduce(start(make("scored", 3)), { type: "abort", now: T0 + 5000 });
+  assert.strictEqual(party.verdict(a, "p1").title, "aborted");
+  assert.strictEqual(party.verdict(a, "p1").outcome, null);
+});
+
 function memoryStorage(initial = {}) {
   const data = { ...initial };
   return {

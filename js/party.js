@@ -530,11 +530,37 @@
     return summary.mode === "survival" ? { ...base, survived: entry.questionsSurvived } : { ...base, score: entry.score };
   }
 
+  // 結算畫面的標題（給畫面用，不存進狀態）。seat：自己在這一局的座位（沒參加、只是觀看時 null），uid 同 recordFor。
+  // 回傳 { outcome, title, rank, top }：
+  //   outcome  自己的戰績（recordFor 的 outcome）；沒參加或不能記時 null，畫面用中性的外觀
+  //   title    "aborted" | "noGame" | "wipeout" | "youWin" | "winner" | "draw" | "place" | "teamWin" | "teamDraw"
+  //   rank     自己的名次（沒參加時 null）
+  //   top      計分混戰同分第一名的座位（依座位順序）；沒有平手時是空陣列
+  // 計分混戰同分第一名：並列第一的人和觀看的人看到「平手」，其他玩家看到自己的名次（戰績是 loss，外觀與標題一致）。
+  function verdict(state, seat, uid) {
+    const summary = result(state);
+    const ending = { outcome: null, title: "", rank: null, top: [] };
+    if (summary.aborted) return { ...ending, title: "aborted" };
+    if (!summary.recordable) return { ...ending, title: "noGame" };
+    const record = seat ? recordFor(state, seat, uid) : null;
+    if (record) {
+      ending.outcome = record.outcome;
+      ending.rank = record.rank;
+    }
+    const won = Boolean(record) && record.outcome === "win";
+    if (summary.mode === "survival") return { ...ending, title: summary.wipeout ? "wipeout" : won ? "youWin" : "winner" };
+    if (summary.mode === "team") return { ...ending, title: summary.draw ? "teamDraw" : "teamWin" };
+    if (!summary.draw) return { ...ending, title: won ? "youWin" : "winner" };
+    // standings 已依分數、座位排好
+    ending.top = summary.standings.filter((entry) => entry.rank === 1).map((entry) => entry.seat);
+    return { ...ending, title: record && record.outcome !== "draw" ? "place" : "draw" };
+  }
+
   const party = {
     MODES, SEATS, TEAMS, MIN_PLAYERS, MAX_PLAYERS, MAX_NAME_LENGTH, INTRO_MS, GRACE_MS,
     REVEAL_MS, MIN_REVEAL_MS, MAX_REVEAL_MS, MIN_LIMIT_MS, BATCH, LOW_WATER,
-    create, reduce, validate, extend, needsQuestions, timeLimitFor, pending, isOver, isDecided, phaseInfo, view, result, recordFor,
-    isParticipant,
+    create, reduce, validate, extend, needsQuestions, timeLimitFor, pending, requiredSeats, isOver, isDecided, phaseInfo, view, result,
+    recordFor, verdict, isParticipant,
   };
 
   root.QQ = root.QQ || {};

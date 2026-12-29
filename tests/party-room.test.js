@@ -497,6 +497,77 @@ test("answer stamped before the deadline but reaching the host after the tick is
   assert.strictEqual(host.view().game.state.players.p2.correct, 1);
 });
 
+test("answeredSeats: state answers + this game's / this question's events of required seats only, seats without options", () => {
+  let state = party.create({ mode: "survival", players: [1, 2, 3, 4].map((n) => ({ seat: `p${n}`, name: `n${n}` })), bank: BANK, rng: () => 0.3, now: 1000 });
+  assert.deepStrictEqual(partyRoom.answeredSeats(state, 1, {}), [], "intro");
+  state = party.reduce(state, { type: "tick", now: state.deadline });
+  const ev = (game, option = 0) => ({ game, option, elapsedMs: 100, at: 5 });
+  // p2：這一局這一題；p3：上一局；p4：別題
+  const events = { p2: { 0: ev(1, 2) }, p3: { 0: ev(0) }, p4: { 1: ev(1) } };
+  assert.deepStrictEqual(partyRoom.answeredSeats(state, 1, events), ["p2"]);
+  assert.deepStrictEqual(partyRoom.answeredSeats(state, 1, { p2: [ev(1)] }), ["p2"], "array-shaped list from Firebase");
+  assert.deepStrictEqual(partyRoom.answeredSeats(state, 1, events, (seat) => seat === "p2"), [], "seat changed hands");
+  // 讀不到 events：只看狀態
+  state = party.reduce(state, { type: "answer", player: "p1", questionIndex: 0, option: 1, elapsedMs: 100, now: state.turn.startedAt + 100 });
+  assert.deepStrictEqual(partyRoom.answeredSeats(state, 1, undefined), ["p1"]);
+  assert.deepStrictEqual(partyRoom.answeredSeats(state, 1, null), ["p1"]);
+  assert.deepStrictEqual(partyRoom.answeredSeats(state, 1, events), ["p1", "p2"]);
+  // 生存戰的幽靈不算（和 M 一致）
+  const ghosted = JSON.parse(JSON.stringify(state));
+  ghosted.players.p2.out = 0;
+  assert.deepStrictEqual(partyRoom.answeredSeats(ghosted, 1, events), ["p1"]);
+  // 公布階段不算
+  assert.deepStrictEqual(partyRoom.answeredSeats({ ...state, phase: "reveal" }, 1, events), []);
+});
+
+// 房客收到的房間資料裡沒有 events（模擬讀不到作答紀錄）
+function withoutEvents(backend) {
+  return { ...backend, watch: (p, onValue, onError) => backend.watch(p, (value) => onValue(value && { ...value, events: undefined }), onError) };
+}
+
+test("answered count is live on every phone: guests see others' answers before the host writes the state; never decreases; fallback without events", async () => {
+  const w = world();
+  const real = w.person("h").backend;
+  let stalled = false;
+  w.person("h").backend = {
+    ...real,
+    update: (p, values) => (stalled && "game" in values ? Promise.reject(new room.RoomError("unavailable")) : real.update(p, values)),
+  };
+  w.person("g3").backend = withoutEvents(w.person("g3").backend);
+  const { host, guests, all } = await lobby(w, 4, { mode: "scored" });
+  const [g1, g2, g3] = guests;
+  await w.settle(host.start());
+  await questionOpen(w, all, 0);
+  const state = host.view().game.state;
+  assert.deepStrictEqual(g2.view().game.answered, []);
+  stalled = true; // 房主寫不出狀態：只能靠作答紀錄
+  assert.strictEqual(await w.settle(g1.answer(wrongOption(state))), true);
+  await w.until(() => g2.view().game.answered.includes("p2"), 2000, "g2 sees p2 answered");
+  assert.strictEqual(g2.view().game.state.turn.answers, undefined, "host state not written yet");
+  assert.deepStrictEqual(g2.view().game.answered, ["p2"]);
+  assert.ok(!JSON.stringify(g2.view().game.answered).includes("option"), "seats only");
+  assert.deepStrictEqual(g1.view().game.answered, ["p2"], "own answer counted");
+  assert.deepStrictEqual(host.view().game.answered, ["p2"]);
+  assert.deepStrictEqual(g3.view().game.answered, [], "no events readable -> host state only");
+  stalled = false;
+  await w.until(() => g3.view().game.answered.includes("p2"), 20000, "fallback catches up with the host state");
+  assert.deepStrictEqual(g2.view().game.answered, ["p2"], "still counted after the state arrives (no double count)");
+  await w.settle(g2.answer(rightOption(state)));
+  await w.until(() => all.every((r) => r.view().game.answered.length === 2), 3000, "two answered everywhere");
+  // 只增不減：計數歷程沒有變小
+  const history = [];
+  const off = g3.subscribe((v) => v.game && v.game.state.phase === "question" && v.game.state.questionIndex === 0 && history.push(v.game.answered.length));
+  await w.settle(g3.answer(rightOption(state)));
+  await w.settle(host.answer(rightOption(state)));
+  await w.until(() => g3.view().game.state.phase === "reveal", 3000, "reveal");
+  off();
+  assert.ok(history.every((n, i) => i === 0 || n >= history[i - 1]), `never decreases: ${history}`);
+  assert.deepStrictEqual(g3.view().game.answered, [], "not shown at reveal");
+  // 下一題重新算
+  await questionOpen(w, all, 1);
+  for (const r of all) assert.deepStrictEqual(r.view().game.answered, []);
+});
+
 test("someone seated while the host starts sits the game out as a spectator (inGame false) and plays the next one", async () => {
   const w = world();
   const { host, all } = await lobby(w, 2, { mode: "scored", settings: { revealSeconds: 3 } });

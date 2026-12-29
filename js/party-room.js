@@ -114,6 +114,22 @@
     }
   }
 
+  // 這一題已作答的座位（只看有沒有作答，不含選項）：房主寫回的狀態裡的作答，加上房間資料裡房客的作答紀錄
+  // （events，房主還沒處理、還沒寫回狀態的也算），只算這一局（gameId）、這一題、還要作答的人（幽靈、離開的人不算，和「M」一致）。
+  // skip(seat) 為 true 的座位不看 events（座位換了人）。events 讀不到（沒有這個欄位）時只看狀態。
+  function answeredSeats(state, gameId, events, skip = () => false) {
+    if (!state || state.phase !== "question") return [];
+    const answers = (state.turn && state.turn.answers) || {};
+    const index = state.questionIndex;
+    return party.requiredSeats(state).filter((seat) => {
+      if (answers[seat] !== undefined) return true;
+      if (!GUEST_SEATS.includes(seat) || skip(seat)) return false;
+      const byQuestion = events && typeof events === "object" ? events[seat] : null;
+      const event = byQuestion && typeof byQuestion === "object" ? byQuestion[index] : null;
+      return Boolean(event) && typeof event === "object" && event.game === gameId;
+    });
+  }
+
   // ---- 記住目前房號，重新整理後可以回來 ----
 
   const browserStorage = {
@@ -359,6 +375,7 @@
     let closedReason = null;
     let handled = new Set();
     let shown = { key: null, at: 0 };
+    let answeredSeen = { key: null, seats: new Set() }; // 這一題看過已作答的座位（只增不減，換題重來）
     let opened = false;
     let beatTimer = null;
     let wakeTimer = null;
@@ -656,6 +673,16 @@
 
     // ---- 給畫面的資料 ----
 
+    // 這一題已作答的人（每支手機直接看房客的作答紀錄，不必等房主寫回狀態）。同一題只增不減。
+    function liveAnswered() {
+      if (!game || game.state.phase !== "question") return [];
+      const key = `${game.id}:${game.state.questionIndex}`;
+      if (answeredSeen.key !== key) answeredSeen = { key, seats: new Set() };
+      const seen = answeredSeats(game.state, game.id, raw && raw.events, (seat) => seatChanged(game.state, seat));
+      for (const seat of seen) answeredSeen.seats.add(seat);
+      return party.requiredSeats(game.state).filter((seat) => answeredSeen.seats.has(seat));
+    }
+
     function startBlock(seats) {
       if (seats.length < party.MIN_PLAYERS) return "players";
       if (seats.some((s) => !s.online)) return "offline";
@@ -734,6 +761,8 @@
           key: `${code}:${game.id}:${game.state.startedAt !== undefined ? game.state.startedAt : game.state.questions[0].id}`,
           state: game.state,
           info: party.phaseInfo(game.state),
+          // 這一題已作答的座位（只有座位，不含選項）
+          answered: liveAnswered(),
           result: party.result(game.state),
           me,
           showAt: answering ? showAt() : null,
@@ -1393,6 +1422,7 @@
     isConfigured: () => fakeEnabled() || room.isConfigured(),
     partyAccess,
     parseState,
+    answeredSeats,
     RoomError,
     CATEGORIES,
     ROOM_TTL_MS,

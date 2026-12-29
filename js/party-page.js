@@ -704,7 +704,8 @@
 
   function statusText(state) {
     const required = requiredCount(state);
-    const answered = required.length - view.game.info.pending.length;
+    // 房間直接看各人的作答紀錄算出的已作答座位（只有人數，不含選項），不必等房主寫回狀態
+    const answered = Math.max(required.length - view.game.info.pending.length, (view.game.answered || []).length);
     const progress = t("party.answered", { n: answered, total: required.length });
     const lead = {
       answer: "party.say.answer",
@@ -840,24 +841,41 @@
   // 沒參加這一局的人（觀戰、結算後才坐進空位的人）用中性的外觀。
   const TONES = { win: "win", loss: "lose", draw: "draw", wipeout: "wipeout" };
 
+  // 名字清單：「Amy、Ben」／"Amy and Ben"
+  function listNames(names) {
+    if (QQ.i18n.getLang() !== "en") return names.join("、");
+    try {
+      return new Intl.ListFormat(QQ.i18n.htmlLang(), { type: "conjunction" }).format(names);
+    } catch (e) {
+      return names.join("、");
+    }
+  }
+
+  // 名次：「第 3 名」／"3rd place"
+  function placeText(n) {
+    if (QQ.i18n.getLang() !== "en") return t("party.end.place", { n });
+    const suffix = { one: "st", two: "nd", few: "rd", other: "th" }[new Intl.PluralRules("en", { type: "ordinal" }).select(n)];
+    return t("party.end.place", { n: n + suffix });
+  }
+
+  // 標題由 party.verdict 決定（計分混戰同分第一名時，不在並列第一的玩家看到自己的名次，外觀和戰績一致）。
   function verdict(result, state) {
-    const mySeat = gameSeat();
-    if (result.aborted) return ["aborted", t("party.end.aborted"), t("party.end.abortedSub")];
-    if (!result.recordable) return ["aborted", t("party.end.noGame"), t("party.end.noGameSub")];
-    const mine = view.game.record;
-    const tone = mine ? TONES[mine.outcome] : "draw";
-    const winnerTitle = (seat) => (seat === mySeat ? t("party.end.youWin") : t("party.winnerIs", { name: playerName(seat, state) }));
-    if (result.mode === "survival") {
-      if (result.wipeout) return [tone, t("party.end.wipeout"), t("party.end.wipeoutSub", { n: result.questionsPlayed })];
-      return [tone, winnerTitle(result.winner), t("party.end.survivalSub", { n: result.questionsPlayed })];
+    const ending = party.verdict(state, gameSeat(), room ? room.uid : undefined);
+    const tone = ending.outcome ? TONES[ending.outcome] : "draw";
+    const teamSub = () => t("party.end.teamSub", { a: result.teams.A.averageRounded, b: result.teams.B.averageRounded });
+    const tiedSub = () => t("party.end.tiedTop", { names: listNames(ending.top.map((seat) => who(seat, state))) });
+    switch (ending.title) {
+      case "aborted": return ["aborted", t("party.end.aborted"), t("party.end.abortedSub")];
+      case "noGame": return ["aborted", t("party.end.noGame"), t("party.end.noGameSub")];
+      case "wipeout": return [tone, t("party.end.wipeout"), t("party.end.wipeoutSub", { n: result.questionsPlayed })];
+      case "teamDraw": return [tone, t("party.end.teamDraw"), teamSub()];
+      case "teamWin": return [tone, t("party.end.teamWin", { team: result.winnerTeam }), teamSub()];
+      case "draw": return [tone, t("party.end.draw"), tiedSub()];
+      case "place": return [tone, placeText(ending.rank), tiedSub()];
     }
-    if (result.mode === "team") {
-      const sub = t("party.end.teamSub", { a: result.teams.A.averageRounded, b: result.teams.B.averageRounded });
-      if (result.draw) return [tone, t("party.end.teamDraw"), sub];
-      return [tone, t("party.end.teamWin", { team: result.winnerTeam }), sub];
-    }
-    if (result.draw) return [tone, t("party.end.draw"), t("party.end.drawSub")];
-    return [tone, winnerTitle(result.winner), t("party.end.scoredSub")];
+    const title = ending.title === "youWin" ? t("party.end.youWin") : t("party.winnerIs", { name: playerName(result.winner, state) });
+    const sub = result.mode === "survival" ? t("party.end.survivalSub", { n: result.questionsPlayed }) : t("party.end.scoredSub");
+    return [tone, title, sub];
   }
 
   function cell(tag, className, text) {
